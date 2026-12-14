@@ -1,0 +1,39 @@
+using System;
+using System.Xml;
+using System.IO;
+using System.Windows;
+using System.Windows.Media;
+using System.Windows.Media.Imaging;
+
+// Render the original header mark from the Endfield home page at native icon sizes.
+class IconBuilder {
+  [STAThread] static void Main(){
+    var svg=new XmlDocument();svg.Load("Endfield.svg");
+    var mark=Geometry.Parse(svg.DocumentElement.FirstChild.Attributes["d"].Value);
+    int[] sizes={16,20,24,32,40,48,64,96,128,256};
+    using(var f=new BinaryWriter(File.Create("Relay.ico"))){
+      f.Write((short)0);f.Write((short)1);f.Write((short)sizes.Length);
+      int offset=6+sizes.Length*16;
+      var frames=new System.Collections.Generic.List<byte[]>();
+      foreach(int n in sizes){
+        var dv=new DrawingVisual();
+        using(var d=dv.RenderOpen()){
+            d.DrawRoundedRectangle(new SolidColorBrush(Color.FromRgb(255,226,24)),null,new Rect(0,0,n,n),n*.13,n*.13);
+            var scale=.88*n/234d;
+            d.PushTransform(new TranslateTransform((n-scale*214)/2,(n-scale*233)/2));
+            d.PushTransform(new ScaleTransform(scale,scale));
+            d.DrawGeometry(new SolidColorBrush(Color.FromRgb(23,25,26)),null,mark);
+            d.Pop();d.Pop();
+        }
+        var b=new RenderTargetBitmap(n,n,96,96,PixelFormats.Pbgra32);b.Render(dv);
+        var png=new PngBitmapEncoder();png.Frames.Add(BitmapFrame.Create(b));
+        using(var ms=new MemoryStream()){
+            png.Save(ms);
+            f.Write((byte)(n%256));f.Write((byte)(n%256));f.Write((ushort)0);f.Write((ushort)1);f.Write((ushort)32);
+            f.Write((int)ms.Length);f.Write(offset);offset+=(int)ms.Length;frames.Add(ms.ToArray());
+        }
+      }
+      foreach(var bytes in frames)f.Write(bytes);
+    }
+  }
+}

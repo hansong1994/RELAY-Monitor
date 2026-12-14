@@ -1,0 +1,31 @@
+# Outputs and compiler scratch directories
+/build/
+/artifacts/
+/release/
+/src/release/
+/src/kit-*/
+/src/.relay-build-*/
+*.exe
+*.pdb
+*.obj
+*.log
+*.tmp
+*.bak
+.vs/
+.vscode/
+*.user
+*.suo
+Thumbs.db
+.DS_Store
+
+# Local profiles and credentials
+layout.json
+IconPicture.png
+IslandAvatars/
+OfficialAvatars/
+Artwork/
+.env
+.env.*
+*.pfx
+*.key
+*.pem

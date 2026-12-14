@@ -1,0 +1,11 @@
+# Preserve original release sources, including checksums and encodings.
+/src/** -text
+*.zip binary
+*.bin binary
+*.jpg binary
+*.png binary
+*.ico binary
+*.dll binary
+*.mp4 binary
+*.ps1 -text
+*.md -text

@@ -1,0 +1,136 @@
+using System;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Media;
+using System.Windows.Automation;
+using System.Linq;
+using H=System.Windows.HorizontalAlignment;
+using V=System.Windows.VerticalAlignment;
+
+namespace Relay
+{
+    internal partial class Main
+    {
+        // Use the selected artwork, logo colour and live readings, without
+        // creating a second widget window or connecting a desktop sampler.
+        FrameworkElement WidgetSample(int limit,Action<Action> onMaterial=null){
+            var stack=Stack();stack.Width=Mini.ArtWidth;
+            var header=Mini.Preview(artwork.Banner(p,stack,true),p.WidgetPin,logoInk);
+            Add(stack,header);
+            var textHeader=Box(Dark,Pad(Row(EndfieldLogo(24,logoInk),Pad(T("RELAY",17,White,true,Din),10)),12),36);
+            Add(stack,textHeader);
+            var fields=Stack();
+            var paper=Box(new SolidColorBrush(MiniPaper()));
+            var texture=new Contours();
+            var area=GridOf("*");area.ClipToBounds=true;
+            Add(area,paper);Add(area,texture);Add(area,Pad(fields,13,4,13,5));Add(stack,area);
+            foreach(var key in p.MiniItems.Take(limit)){
+                var m=Metric.Index[key];
+                if(fields.Children.Count!=0)Add(fields,Box(B("#38101214"),null,1));
+                var row=GridOf("* a");row.Height=34;
+                Add(row,T(m.Name,14,Ink,true));
+                var number=T("",17,Ink,true,Din);
+                Watch(()=>number.Text=paused?"已暂停":Val(m.Key));
+                Add(row,number,1);Add(fields,row);
+            }
+            if(p.MiniItems.Count==0)Add(fields,Pad(T("尚未选择显示指标",14,Muted),6,12,6,12));
+            var frame=Box(Ghost,stack);frame.Width=Mini.ArtWidth;
+            frame.CornerRadius=new CornerRadius(14);
+            frame.SizeChanged+=delegate{frame.Clip=new RectangleGeometry(new Rect(0,0,frame.ActualWidth,frame.ActualHeight),14,14);};
+            Action refresh=delegate{
+                header.Visibility=p.WidgetArt?Visibility.Visible:Visibility.Collapsed;
+                textHeader.Visibility=p.WidgetArt?Visibility.Collapsed:Visibility.Visible;
+                paper.Opacity=.98-.0054*p.WidgetTransparency;
+                texture.Opacity=p.MapDensity*.01;
+            };
+            refresh();if(onMaterial!=null)onMaterial(refresh);
+            return frame;
+        }
+        FrameworkElement DesktopSettings(){
+            var wrap=Pad(Stack(),24,0,24,16);
+            var show=Switch("显示桌面工具",p.MiniOn,ShowMini);
+            var buttons=Row(MetricButton(12),Pad(T("显示桌面工具",14,Ink,true),18),Pad(show,10),Pad(BackButton(),18));
+            Add(wrap,PageHeading("桌面工具","MINI",buttons));
+            var columns=GridOf("* 14 *");Add(wrap,columns);
+            var demo=Stack();
+            var scene=GridOf("*");scene.Height=386;scene.ClipToBounds=true;
+            var sheet=Box(artwork.Cover(false,true));sheet.Margin=new Thickness(-24);
+            var blur=new System.Windows.Media.Effects.BlurEffect{Radius=p.WidgetBlur*.16};
+            sheet.Effect=blur;Add(scene,sheet);Add(scene,Box(B("#59202529")));
+            var caption=GridOf("* a");caption.VerticalAlignment=V.Top;
+            Add(caption,Row(Box(Yellow,null,8,8),Pad(T("效果预览",13,White,true),9)));
+            Add(caption,T("已选 "+p.MiniItems.Count+" 项",13,White,true),1);
+            Add(scene,Pad(caption,16,14,16));
+            Action paint=null;
+            var tiles=new Mini.ExtraTiles(p,null){VerticalAlignment=V.Top,Margin=new Thickness(0,0,10,0)};
+            tiles.SizeChanged+=delegate{tiles.Clip=new RectangleGeometry(new Rect(0,0,tiles.ActualWidth,tiles.ActualHeight),14,14);};
+            tiles.Configure(MiniPaper());Watch(tiles.Refresh);
+            var sample=WidgetSample(8,apply=>paint=apply);sample.VerticalAlignment=V.Top;
+            var visual=new Viewbox{Child=Row(tiles,sample),Stretch=Stretch.Uniform,
+                StretchDirection=StretchDirection.DownOnly,HorizontalAlignment=H.Center,VerticalAlignment=V.Center};
+            Add(scene,Pad(visual,21,43,21,19));
+            Add(demo,scene);
+            var meter=GridOf("* a");meter.Height=48;
+            var state=T("",12,Muted);
+            Watch(delegate{state.Text=p.MiniOn&&mini!=null?mini.MaterialStatus:p.MiniOn?"桌面工具":"已隐藏，设置仍会保留";state.ToolTip=state.Text;});
+            Add(meter,state);Add(meter,Btn("编辑显示指标  →",()=>OpenMetrics(12),White),1);
+            Add(demo,Pad(meter,16,0,16));
+            Add(demo,Pad(Line(),16,0,16));
+            var hint=T("拖动可一起移动，双击监视器打开总览。可用滚轮翻页。",13,Muted);
+            hint.TextWrapping=TextWrapping.Wrap;hint.LineHeight=22;
+            Add(demo,Pad(hint,16,10,16,10));
+            var left=Stack();Add(columns,left);Add(left,PanelOf(demo,false,0));
+            var widgets=Stack();
+            var weather=ActionBtn("\uE753","天气设置",()=>OpenWeatherSettings(12));
+            AutomationProperties.SetName(weather,"天气设置");
+            Add(widgets,Topline("附加工具","WIDGETS",weather));
+            var toggles=GridOf("* 12 * 12 * 12 *");
+            Action<string,bool,Action<bool>,int> extra=(name,initial,set,col)=>{
+                var toggle=Switch("显示"+name,initial,on=>{
+                    set(on);tiles.Configure(MiniPaper());
+                    if(mini!=null)mini.SyncExtras();
+                    Changed();
+                });
+                Add(toggles,SettingRow(name,toggle,null,36),col);
+            };
+            extra("时间",p.MiniClock,v=>p.MiniClock=v,0);
+            extra("日期",p.MiniDate,v=>p.MiniDate=v,2);
+            extra("天气",p.MiniWeather,v=>p.MiniWeather=v,4);
+            extra("便笺",p.MiniNote,v=>p.MiniNote=v,6);
+            Add(widgets,toggles);
+            var memoHint=T("点击桌面便笺即可编辑，内容自动保存到本机。",12,Muted);
+            memoHint.TextWrapping=TextWrapping.Wrap;
+            Add(widgets,Pad(memoHint,0,6,0,2));
+            Add(left,Pad(PanelOf(widgets,false,15),0,12));
+            var tools=Stack();
+            var glass=ActionBtn("\uE790","折射设置",()=>OpenOptics(12));
+            Add(tools,Topline("窗口外观","MATERIAL",glass));
+            Action update=delegate{WidgetMaterial();paint();tiles.Configure(MiniPaper());blur.Radius=p.WidgetBlur*.16;Changed();};
+            Action<string,int,Action<int>> dial=(name,value,set)=>{
+                var control=Slide(value,0,100,1," %",v=>{set(v);update();},168);
+                AutomationProperties.SetName(((StackPanel)control).Children[0],name);
+                Add(tools,SettingRow(name,control,null,40));
+            };
+            Add(tools,SettingRow("液态玻璃",Switch("桌面工具液态玻璃",p.Liquid&&p.LiquidWidget,v=>{
+                p.LiquidWidget=v;if(v)p.Liquid=true;ApplyOptics();update();
+            }),null,40));
+            dial("透明度",p.WidgetTransparency,v=>p.WidgetTransparency=v);
+            dial("磨砂程度",p.WidgetBlur,v=>p.WidgetBlur=v);
+            dial("等高线强度",p.MapDensity,v=>p.MapDensity=v);
+            Add(tools,Line());
+            var gallery=ActionBtn("\uE91B","插画图库",()=>GalleryFor(12));
+            Add(tools,Topline("背景插画","ARTWORK",gallery));
+            Add(tools,SettingRow("显示顶部插画",Switch("显示桌面工具插画",p.WidgetArt,v=>{p.WidgetArt=v;update();}),
+                "与总览共用图片，构图可单独调整。",52));
+            Add(tools,SettingRow("Logo 颜色",Btn("设置配色  →",OpenBranding,White),"主面板与桌面工具共用。",52));
+            Add(tools,Line());
+            Add(tools,Topline("位置与层级","POSITION"));
+            var where=Switch("桌面工具置顶",p.WidgetPin,v=>{p.WidgetPin=v;if(mini!=null)mini.SetPin(v);Changed();});
+            Watch(()=>where.IsChecked=p.WidgetPin);
+            Add(tools,SettingRow("始终置顶",where,"关闭后可按 Win + D 在桌面查看。",56));
+            Add(tools,SettingRow("窗口位置",Btn("重置到右上角",()=>{ShowMini(true);mini.ResetPosition();},White),null,48));
+            Add(columns,SectionPanel("widget",tools,15),2);
+            return wrap;
+        }
+    }
+}
