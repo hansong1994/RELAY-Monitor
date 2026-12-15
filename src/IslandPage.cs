@@ -60,7 +60,7 @@ namespace Relay
             var count=T("",12,Muted,true);
             Add(list,Topline("轮播内容","PLAYLIST",count));
             var indicators=new Dictionary<string,Border>();
-            TextBlock batteryText=null,placeText=null;
+            TextBlock batteryText=null,placeText=null,peripheralText=null;
             Button weatherLink=null;
             for(int i=0;i<p.IslandOrder.Count;i++){
                 int order=i;
@@ -83,6 +83,14 @@ namespace Relay
                     weatherLink.HorizontalAlignment=H.Right;
                     text.Margin=new Thickness(0,0,75,0);
                     Add(row,Pad(weatherLink,0,0,6),2);
+                }else if(key=="peripherals"){
+                    peripheralText=desc;
+                    var choose=Btn("选择外设",()=>OpenPeripherals(10),White,Ink,27,9,12);
+                    AutomationProperties.SetName(choose,"选择外设");
+                    choose.HorizontalAlignment=H.Right;
+                    choose.ToolTip="设置参与灵动岛轮播的外设";
+                    text.Margin=new Thickness(0,0,75,0);
+                    Add(row,Pad(choose,0,0,6),2);
                 }
                 var up=Btn(I("\uE70E",11),()=>MoveIsland(order,-1),Ghost,Ink,30,6);
                 var down=Btn(I("\uE70D",11),()=>MoveIsland(order,1),Ghost,Ink,30,6);
@@ -162,23 +170,24 @@ namespace Relay
             var musicLink=Btn("歌词设置",()=>Navigate(18),White,Ink,30,10);
             AutomationProperties.SetName(musicLink,"歌词设置");
             Add(list,SettingRow("网易云音乐",musicLink,p.IslandLyrics?"播放时在岛下方显示同步歌词":"同步歌词已关闭",58));
-            Add(list,Pad(T("鼠标可穿透灵动岛。只保留一项即可固定显示。",12,Muted),0,6));
+            Add(list,Pad(T("鼠标可穿透灵动岛。每台外设各占一个轮播时段。",12,Muted),0,6));
             Add(columns,SectionPanel("playlist",list,14));Add(columns,SectionPanel("island",settings,14),2);
             Add(wrap,Pad(columns,0,12));
-            string previous=null;int length=-1;
-            islandHighlight=key=>{
+            int previous=-1,length=-1;
+            islandHighlight=(key,devices)=>{
+                string category=IslandReading.Category(key);
                 int n=islandPlaylist.Length;
                 int pos=Array.IndexOf(islandPlaylist,key);
-                if(key!=previous||n!=length){
+                if(pos!=previous||n!=length){
                     dots.Children.Clear();
                     for(int i=0;i<n;i++)Add(dots,Pad(Box(i==pos?Yellow:B("#ABFFFFFF"),null,3,i==pos?24:10),2,0,2));
-                    foreach(var entry in indicators)entry.Value.Background=entry.Key==key?Yellow:Ghost;
-                    previous=key;length=n;
+                    previous=pos;length=n;
                 }
+                foreach(var entry in indicators)entry.Value.Background=entry.Key==category?Yellow:Ghost;
                 counter.Text=(pos+1).ToString("00")+"  /  "+n.ToString("00");
                 count.Text="轮播 "+n+" 项";
-                if(!p.IslandOn||paused)count.Text="已选 "+p.IslandItems.Count+" 项";
-                now.Text=paused?"已暂停":(p.IslandOn?"正在显示":"预览")+"   /   "+IslandReading.Names[Array.IndexOf(IslandReading.Keys,key)];
+                if(!p.IslandOn||paused)count.Text="已选 "+p.IslandItems.Count+" 类";
+                now.Text=paused?"已暂停":(p.IslandOn?"正在显示":"预览")+"   /   "+IslandReading.Names[Array.IndexOf(IslandReading.Keys,category)];
                 if(weatherLink!=null){
                     var tip=Weather.Tooltip;
                     var city=(Weather.City??"").Trim();
@@ -193,6 +202,14 @@ namespace Relay
                 }
                 if(batteryText!=null)batteryText.Text=islandPower.HasBattery?IslandReading.Descriptions[3]:
                     p.IslandItems.Count==1&&p.IslandItems.Contains("battery")?islandPower.Status:islandPower.Status+"，轮播时跳过";
+                if(peripheralText!=null){
+                    int total=devices.Count;
+                    peripheralText.Text=total==0?(key=="peripherals"?"暂无读数":"无读数时跳过"):
+                        total+" 台 · "+(total==1?"电量与状态":"逐台轮播");
+                    peripheralText.ToolTip=total==0?"连接后，选中的外设会自动加入轮播。":
+                        string.Join("\n",devices.Select(d=>d.Name+"  "+d.Readout+(d.Wired?"  有线":d.Charging==true?"  充电中":"")));
+                    if(category=="peripherals"&&!paused)islandPreview.ToolTip=peripheralText.ToolTip;
+                }
                 prev.IsEnabled=next.IsEnabled=n>1&&!paused;
             };
             ConfigureIsland();

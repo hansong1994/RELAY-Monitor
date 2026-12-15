@@ -116,7 +116,7 @@ namespace Relay {
                 if(!progress.IsMouseCaptureWithin)progress.Value=Math.Max(0,Math.Min(progress.Maximum,pos));
                 elapsed.Text=SongTime(pos);total.Text=SongTime(duration>0?duration:-1);drawing=false;
             };
-            Action render=delegate{islandSample.Display(IslandReading.From(islandKey??"cpu",current,islandPower,paused,failed),true);};
+            Action render=delegate{islandSample.Display(CurrentIslandReading(),true);};
             Watch(render);render();RenderLyrics();
             return wrap;
         }

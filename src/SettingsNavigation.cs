@@ -35,6 +35,7 @@ namespace Relay
             return panel;
         }
         int CurrentSection(){
+            if(page==19)return peripheralReturn;
             if(page==18)return 10;
             if(page==17)return weatherReturn;
             if(page==3)return metricOwner;
@@ -62,6 +63,7 @@ namespace Relay
                 case 16:return TerminalSettings();
                 case 17:return WeatherSettings();
                 case 18:return LyricSettings();
+                case 19:return PeripheralSettings();
                 default:return Settings();
             }
         }
@@ -86,6 +88,7 @@ namespace Relay
                 case 14:Navigate(brandReturn);return;
                 case 17:Navigate(weatherReturn);return;
                 case 18:Navigate(10);return;
+                case 19:Navigate(peripheralReturn);return;
                 default:Navigate(5);return;
             }
         }

@@ -109,9 +109,38 @@ namespace Relay
                 dc.Pop();
             }
         }
+        void Peripheral(){
+            var tag=Part(reading.Label,16,placeInk);
+            var device=Part(reading.Left,17.5,white);
+            var state=Part(reading.Small,13,placeInk);
+            var value=Part(reading.Right,21,white);
+            var unit=Part(reading.Unit,14,sub);
+            // Protect the percentage and charging state when a Bluetooth name
+            // is long. Only the name shrinks or ellipsizes, never the readout.
+            double split=Math.Max(40.5,Len(tag)+8.5);
+            double start=split+9;
+            double unitAt=Width-Len(unit);
+            double numberAt=unitAt-Len(value)-(unit==null?0:5);
+            double stateAt=numberAt-(state==null?0:Len(state)+8);
+            double space=Math.Max(12,stateAt-start-8);
+            if(device!=null&&Len(device)>space){
+                device.SetFontSize(Math.Max(14,17.5*space/Len(device)));
+                device.MaxLineCount=1;
+                device.MaxTextWidth=space;
+                device.Trimming=TextTrimming.CharacterEllipsis;
+            }
+            using(var dc=line.Open()){
+                Write(dc,tag,0);
+                dc.DrawLine(divider,new Point(split,13),new Point(split,27));
+                Write(dc,device,start);
+                Write(dc,state,stateAt);
+                Write(dc,value,numberAt);Write(dc,unit,unitAt);
+            }
+        }
         void Compose(){
             var r=reading;
             if(r.Key=="weather"){Clock();return;}
+            if(IslandReading.Category(r.Key)=="peripherals"){Peripheral();return;}
             bool net=r.Key=="net";
             var tag=Part(net?"":r.Label,18,white);
             var value=Part(r.Left,r.Left.Length>0&&r.Left[0]>=0x4e00?16:20,white);

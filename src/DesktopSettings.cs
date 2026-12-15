@@ -3,7 +3,6 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
 using System.Windows.Automation;
-using System.Linq;
 using H=System.Windows.HorizontalAlignment;
 using V=System.Windows.VerticalAlignment;
 
@@ -13,7 +12,7 @@ namespace Relay
     {
         // Use the selected artwork, logo colour and live readings, without
         // creating a second widget window or connecting a desktop sampler.
-        FrameworkElement WidgetSample(int limit,Action<Action> onMaterial=null){
+        FrameworkElement WidgetSample(int limit,Action<Action> onMaterial=null,TextBlock summary=null){
             var stack=Stack();stack.Width=Mini.ArtWidth;
             var header=Mini.Preview(artwork.Banner(p,stack,true),p.WidgetPin,logoInk);
             Add(stack,header);
@@ -24,16 +23,35 @@ namespace Relay
             var texture=new Contours();
             var area=GridOf("*");area.ClipToBounds=true;
             Add(area,paper);Add(area,texture);Add(area,Pad(fields,13,4,13,5));Add(stack,area);
-            foreach(var key in p.MiniItems.Take(limit)){
-                var m=Metric.Index[key];
-                if(fields.Children.Count!=0)Add(fields,Box(B("#38101214"),null,1));
-                var row=GridOf("* a");row.Height=34;
-                Add(row,T(m.Name,14,Ink,true));
-                var number=T("",17,Ink,true,Din);
-                Watch(()=>number.Text=paused?"已暂停":Val(m.Key));
-                Add(row,number,1);Add(fields,row);
-            }
-            if(p.MiniItems.Count==0)Add(fields,Pad(T("尚未选择显示指标",14,Muted),6,12,6,12));
+            // Reserve one of the two tiny settings-hub slots for a performance
+            // reading. The larger desktop preview can show additional device rows.
+            int slots=limit==Mini.MaxRows?limit+Mini.BatterySlots:limit;
+            var numbers=new TextBlock[limit];
+            var readings=new Mini.BatteryReadout[slots];
+            int lastCount=-1, lastMetrics=-1;
+            Action refreshRows=delegate{
+                var devices=MiniBatteries();
+                int shown=Math.Min(devices.Count,slots-(p.MiniItems.Count>0?1:0));
+                int metrics=Math.Min(p.MiniItems.Count,Math.Min(limit,slots-shown));
+                if(summary!=null)summary.Text="已选 "+p.MiniItems.Count+" 项"+(devices.Count>0?"  ·  "+devices.Count+" 台外设":"");
+                if(lastCount!=shown || lastMetrics!=metrics){
+                    lastCount=shown;lastMetrics=metrics;
+                    fields.Children.Clear();
+                    for(int i=0;i<metrics+shown;i++){
+                        if(i>0)Add(fields,Box(B("#38101214"),null,1));
+                        if(i<metrics){
+                            var row=GridOf("* a");row.Height=34;
+                            Add(row,T(Metric.Index[p.MiniItems[i]].Name,14,Ink,true));
+                            numbers[i]=Add(row,T("",17,Ink,true,Din),1);
+                            Add(fields,row);
+                        }else readings[i-metrics]=Add(fields,new Mini.BatteryReadout{Height=34});
+                    }
+                    if(metrics+shown==0)Add(fields,Pad(T("尚未选择显示指标",14,Muted),6,12,6,12));
+                }
+                for(int i=0;i<metrics;i++)numbers[i].Text=paused?"已暂停":Val(p.MiniItems[i]);
+                for(int i=0;i<shown;i++)readings[i].Refresh(devices[i],paused);
+            };
+            refreshRows();Watch(refreshRows);
             var frame=Box(Ghost,stack);frame.Width=Mini.ArtWidth;
             frame.CornerRadius=new CornerRadius(14);
             frame.SizeChanged+=delegate{frame.Clip=new RectangleGeometry(new Rect(0,0,frame.ActualWidth,frame.ActualHeight),14,14);};
@@ -59,13 +77,13 @@ namespace Relay
             sheet.Effect=blur;Add(scene,sheet);Add(scene,Box(B("#59202529")));
             var caption=GridOf("* a");caption.VerticalAlignment=V.Top;
             Add(caption,Row(Box(Yellow,null,8,8),Pad(T("效果预览",13,White,true),9)));
-            Add(caption,T("已选 "+p.MiniItems.Count+" 项",13,White,true),1);
+            var summary=Add(caption,T("",13,White,true),1);
             Add(scene,Pad(caption,16,14,16));
             Action paint=null;
             var tiles=new Mini.ExtraTiles(p,null){VerticalAlignment=V.Top,Margin=new Thickness(0,0,10,0)};
             tiles.SizeChanged+=delegate{tiles.Clip=new RectangleGeometry(new Rect(0,0,tiles.ActualWidth,tiles.ActualHeight),14,14);};
             tiles.Configure(MiniPaper());Watch(tiles.Refresh);
-            var sample=WidgetSample(8,apply=>paint=apply);sample.VerticalAlignment=V.Top;
+            var sample=WidgetSample(Mini.MaxRows,apply=>paint=apply,summary);sample.VerticalAlignment=V.Top;
             var visual=new Viewbox{Child=Row(tiles,sample),Stretch=Stretch.Uniform,
                 StretchDirection=StretchDirection.DownOnly,HorizontalAlignment=H.Center,VerticalAlignment=V.Center};
             Add(scene,Pad(visual,21,43,21,19));
@@ -73,7 +91,9 @@ namespace Relay
             var meter=GridOf("* a");meter.Height=48;
             var state=T("",12,Muted);
             Watch(delegate{state.Text=p.MiniOn&&mini!=null?mini.MaterialStatus:p.MiniOn?"桌面工具":"已隐藏，设置仍会保留";state.ToolTip=state.Text;});
-            Add(meter,state);Add(meter,Btn("编辑显示指标  →",()=>OpenMetrics(12),White),1);
+            var power=Btn("外设电量  →",()=>OpenPeripherals(12),White,Ink,32,10);
+            AutomationProperties.SetName(power,"外设电量");
+            Add(meter,state);Add(meter,Row(power,Pad(Btn("编辑显示指标  →",()=>OpenMetrics(12),White,Ink,32,10),8)),1);
             Add(demo,Pad(meter,16,0,16));
             Add(demo,Pad(Line(),16,0,16));
             var hint=T("拖动可一起移动，双击监视器打开总览。可用滚轮翻页。",13,Muted);

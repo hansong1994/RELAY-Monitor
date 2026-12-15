@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Diagnostics;
 using System.Linq;
 using System.Runtime.InteropServices;
@@ -109,11 +110,19 @@ namespace Relay
     {
         IslandWindow island;
         IslandFace islandPreview;
-        Action<string> islandHighlight;
+        Action<string,List<PeripheralBattery>> islandHighlight;
         string islandKey;
         IslandBattery islandPower=IslandBattery.Read();
         DispatcherTimer islandCycle, islandWatch;
         string[] islandPlaylist=new string[0];
+        string[] AvailableIslandSlots(){
+            return IslandReading.Available(p,islandPower,IslandBatteries());
+        }
+        IslandReading CurrentIslandReading(List<PeripheralBattery> devices=null){
+            if(devices==null&&(islandKey==null||IslandReading.Category(islandKey)=="peripherals"))devices=IslandBatteries();
+            string key=islandKey??IslandReading.Available(p,islandPower,devices)[0];
+            return IslandReading.From(key,current,islandPower,paused,failed,devices);
+        }
         internal void ConfigureIsland(bool restart=false){
             if(closing)return;
             if(islandCycle==null){
@@ -133,7 +142,7 @@ namespace Relay
             }
             if(!p.IslandOn&&island!=null){island.Hide();island.Close();island=null;}
             if(p.IslandOn&&island==null)island=new IslandWindow();
-            islandPlaylist=IslandReading.Available(p,islandPower);
+            islandPlaylist=AvailableIslandSlots();
             if(!islandPlaylist.Contains(islandKey)){islandKey=islandPlaylist[0];restart=true;}
             if(island!=null||islandPreview!=null)PaintAvatar();
             if(island!=null){island.Place(p);island.Apply(p);}
@@ -157,10 +166,11 @@ namespace Relay
         }
         void DrawIsland(){
             if(closing||islandKey==null||(island==null&&islandPreview==null))return;
-            var reading=IslandReading.From(islandKey,current,islandPower,paused,failed);
+            var devices=islandHighlight==null?null:IslandBatteries();
+            var reading=CurrentIslandReading(devices);
             if(island!=null){island.Face.Display(reading,true);}
             if(islandPreview!=null){islandPreview.Display(reading,true);}
-            if(islandHighlight!=null)islandHighlight(islandKey);
+            if(islandHighlight!=null)islandHighlight(islandKey,devices);
         }
         void LeaveIslandPage(){
             islandPreview=null;islandHighlight=null;lyricPreview=null;lyricChanged=null;

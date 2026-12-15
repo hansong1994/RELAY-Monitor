@@ -78,7 +78,7 @@ namespace Relay
                 var data=new Image{Stretch=Stretch.Uniform,VerticalAlignment=V.Center,Height=p.DoubleRow?46:33};
                 Watch(()=>data.Source=Taskbar.Preview(BarReadings(),p.DoubleRow,p.Opacity,p.Liquid&&p.LiquidBar&&p.Style==6,
                     p.Refraction,p.Edge,p.Dispersion,p.Highlight,p.CenterPower,p.Relief*p.TaskbarContours/100));
-                if(p.Bar.Count>0)Add(bar,Pad(data,8,0,8),2);
+                if(p.Bar.Count>0||BarBatteries().Count>0)Add(bar,Pad(data,8,0,8),2);
                 else Add(bar,Pad(T("尚未选择显示指标",14,White),12),2);
                 var clockFace=T("",13,White,true,Mono);Watch(()=>clockFace.Text=DateTime.Now.ToString("HH:mm"));
                 Add(bar,clockFace,3);
@@ -87,8 +87,7 @@ namespace Relay
                 PaintAvatar();
                 var face=new IslandFace();face.SetAvatar(ShownAvatarInk);face.Surface.Set(p);
                 Watch(delegate{
-                    string key=islandKey??IslandReading.Available(p,islandPower)[0];
-                    face.Display(IslandReading.From(key,current,islandPower,paused,failed),false);
+                    face.Display(CurrentIslandReading(),false);
                 });
                 item=face;
             }else item=MenuSample();
@@ -139,7 +138,9 @@ namespace Relay
             Add(box,Pad(ico,13));Add(box,Pad(hint,37));Add(box,query);Add(box,clear);
             var branding=ActionBtn("\uE771","图标与底色",OpenBranding);
             AutomationProperties.SetName(branding,"图标与底色");
-            var heading=PageHeading("设置中心","SETTINGS",Row(branding,Pad(box,10)));Add(wrap,heading);
+            var gear=ActionBtn("\uE83F","外设电量",()=>OpenPeripherals(5),true);
+            AutomationProperties.SetName(gear,"外设电量");
+            var heading=PageHeading("设置中心","SETTINGS",Row(gear,Pad(branding,8),Pad(box,10)));Add(wrap,heading);
             Add(wrap,home);Add(wrap,results);
 
             var tools=GridOf("* 12 * 12 * 12 *");Add(home,tools);
@@ -156,7 +157,7 @@ namespace Relay
                 new SettingEntry("数据条布局",p.DoubleRow?"双行":"单行","\uE8FD","排序 顺序 对齐 偏移 全屏 自动隐藏 单行 双行 透明度 位置 开关",()=>GoToSection(4,"strip")),
                 new SettingEntry("任务栏外观","材质 · 色调","\uE790",effects+" 样式 美化 系统原样",()=>GoToSection(4,"taskbar"))
             };
-            int count=IslandReading.Available(p,islandPower).Length;
+            int count=AvailableIslandSlots().Length;
             var islandSettings=new[]{
                 new SettingEntry("轮播内容",count==1?"固定显示":count+" 项 · "+p.IslandSeconds+" 秒","\uE8FD",metrics+" 时间 轮播时间 轮播间隔 轮播速度 间隔 每项停留 电池 电量 速度 滚动 顺序 切换",()=>GoToSection(10,"playlist")),
                 new SettingEntry("外观与位置","顶部 · "+p.IslandScale+"%","\uE790",effects+" 缩放 大小 顶部 间距 全屏 隐藏 开关",()=>GoToSection(10,"island")),
@@ -225,6 +226,7 @@ namespace Relay
             }
             index.Add(new SettingEntry("图标与底色","应用图标、图标底色、主界面底色与 Logo 配色","\uE771","桌面工具 自定义图标 应用程序图标 托盘 快捷方式 本地图片 ico 颜色 背景色 主题 色相 HSB 透明背景 标志 饱和度 亮度 Logo颜色",OpenBranding));
             index.Add(new SettingEntry("灵动岛   /   网易云音乐","同步歌词、翻译与进度校准","\uE8D6","网易云音乐 同步歌词 播放 音乐 进度 原文 译文 歌词翻译 LRC",()=>Navigate(18)));
+            index.Add(new SettingEntry("外设电量","按设备选择桌面小窗、任务栏与灵动岛的电量显示","\uE83F","蓝牙 耳机 鼠标 键盘 数位板 充电 ROG Wacom 电池 电量 桌面工具 任务栏 灵动岛",()=>OpenPeripherals(5)));
             index.Add(new SettingEntry("天气设置","自动定位、手动选城、桌面工具和灵动岛共用","\uE753","天气 城市 定位 日期 时间 气温 桌面工具 灵动岛 weather",()=>OpenWeatherSettings(5)));
             index.Add(new SettingEntry("桌面工具   /   日常工具","日期、时间、天气和便笺","\uE70B","便笺 便签 记事 时钟 日历 时间 日期 天气",()=>Navigate(12)));
             index.AddRange(shared);

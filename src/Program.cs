@@ -67,6 +67,7 @@ namespace Relay
                         if(restore){win.RestoreDisplay();return;}
                         if(firstRun||args.Contains("--setup")||args.Contains("--sensors")){win.Reveal();win.Navigate(8);}
                         else if(args.Contains("--settings")){win.Reveal();win.Navigate(5);}
+                        if(args.Contains("--peripherals")){win.Reveal();win.OpenPeripherals(5);}
                         if(args.Contains("--island")){win.Reveal();win.Navigate(10);}
                         if(args.Contains("--avatars")){win.Reveal();win.OpenAvatars();}
                         if(args.Contains("--terminal")||(!firstRun&&args.Length==0&&win.p.NativeLauncher&&win.p.LauncherOn))
@@ -202,7 +203,7 @@ namespace Relay
             bar=new Taskbar(Reveal);ConfigureBar();if(p.LauncherOn){WarmAtlas();LoadCatalog();LoadAccount();}
             BeginWeather();
             if(p.MiniOn)ShowMini(true);
-            StartAvatarShuffle();ConfigureIsland();
+            StartAvatarShuffle();ConfigureIsland();StartPeripherals();
             StartArtworkChecks();StartAvatarChecks();
             diskTimer=new Timer(ReadActivity,null,0,1000);
             timer.Interval=TimeSpan.FromMilliseconds(480);timer.Tick+=delegate{Read();};timer.Start();Read();
@@ -270,6 +271,7 @@ namespace Relay
             menu.Items.Add(new Forms.ToolStripSeparator());
             var miniToggle=menu.Items.Add("桌面工具",null,delegate{ShowMini(!p.MiniOn);});
             menu.Items.Add("桌面工具设置",null,delegate{Reveal();Navigate(12);});
+            menu.Items.Add("外设电量",null,delegate{Reveal();OpenPeripherals(5);});
             menu.Items.Add("天气设置",null,delegate{Reveal();OpenWeatherSettings(5);});
             menu.Items.Add("重置桌面工具位置",null,delegate{ShowMini(true);mini.ResetPosition();});
             menu.Items.Add(new Forms.ToolStripSeparator());
@@ -312,10 +314,10 @@ namespace Relay
             if(page==12||page==5||page==3&&metricOwner==12)Navigate(page,true);
         }
         void UpdateMini(){
-            if(mini!=null)mini.Update(p.MiniItems.Select(k=>new KeyValuePair<string,string>(Metric.Index[k].Name,paused?"已暂停":Val(k))).ToList());
+            if(mini!=null)mini.Update(p.MiniItems.Select(k=>new KeyValuePair<string,string>(Metric.Index[k].Name,paused?"已暂停":Val(k))).ToList(),MiniBatteries(),paused);
         }
         void Cleanup(){
-            closing=true;weatherTimer.Stop();StopTerminal();timer.Stop();artTimer.Stop();StopAvatars();StopIsland();Save();
+            closing=true;peripheralTimer.Stop();weatherTimer.Stop();StopTerminal();timer.Stop();artTimer.Stop();StopAvatars();StopIsland();Save();
             if(diskTimer!=null)diskTimer.Dispose();
             diskActivity.Dispose();
             if(panelFeed!=null){panelFeed.Dispose();panelFeed=null;}
@@ -342,7 +344,9 @@ namespace Relay
                 bar.SetLiquid(p.Liquid&&p.LiquidBar,p.Refraction,p.Edge,p.Dispersion,p.Highlight,p.LiveGlass,p.CenterPower,p.Relief*p.TaskbarContours/100);bar.Configure(p.BarOn,p.Position,p.Offset,p.DoubleRow,p.Opacity,p.Style,p.HideFull,p.GlassTransparency,BarBlur,p.GlassTone,p.TaskbarContours);UpdateBar();}
         }
         List<KeyValuePair<string,string>> BarReadings(){
-            return p.Bar.Select(k=>new KeyValuePair<string,string>(Metric.Index[k].Short,paused?"Ⅱ":Metric.Index[k].Text(current,true))).ToList();
+            var data=p.Bar.Select(k=>new KeyValuePair<string,string>(Metric.Index[k].Short,paused?"Ⅱ":Metric.Index[k].Text(current,true))).ToList();
+            AppendPeripheralBar(data);
+            return data;
         }
         void UpdateBar(){if(bar!=null)bar.Update(BarReadings());}
         void MergeActivity(){
@@ -437,7 +441,7 @@ namespace Relay
             busyDrive=null;MergeActivity();
             UpdateBar();if(p.MiniOn)UpdateMini();
             if(islandCycle!=null)ConfigureIsland(true);
-            if(!paused)Read();Navigate(page,true);
+            if(!paused){Read();ScanPeripherals();}Navigate(page,true);
         }
         void ExportData(){
             if(history.Rows.Count==0){Notify("尚未收到数据");return;}

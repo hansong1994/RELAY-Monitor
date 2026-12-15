@@ -76,6 +76,39 @@ namespace Relay
             CompatibilityTests.Require(slider.Value == value, label);
         }
 
+        void CheckPeripheralSettings(Size size)
+        {
+            var headset=new PeripheralBattery("a","ROG DELTA II","headset",84,true,"ROG 2.4 GHz");
+            var mouse=new PeripheralBattery("b","ROG OMNI RECEIVER","mouse",85,false,"ROG 2.4 GHz");
+            var tablet=new PeripheralBattery("c","Wacom Intuos Pro M","tablet",-1,null,"USB");
+            peripherals=new List<PeripheralBattery>{headset,mouse,tablet};
+            peripheralUpdated=DateTime.Today.AddHours(12);
+            CompatibilityTests.Require(BarBatteries().Count==3 && MiniBatteries().Count==3 &&
+                IslandBatteries().Count==3 && p.IslandItems.Contains("peripherals"), "valid defaults");
+            var readouts=BarReadings();
+            CompatibilityTests.Require(readouts.Any(x=>x.Key=="耳机"&&x.Value.Contains("84%"))&&
+                readouts.Any(x=>x.Key=="鼠标"&&x.Value=="85%")&&readouts.Any(x=>x.Key=="数位板"&&x.Value=="—"),"battery columns");
+            var items=IslandReading.Available(p,islandPower,IslandBatteries());
+            CompatibilityTests.Require(items.Count(x=>x.StartsWith("peripherals:"))==3,"one island slot per device");
+            var wired=IslandReading.From("peripherals:c",current,islandPower,false,false,IslandBatteries());
+            CompatibilityTests.Require(wired.Right=="—"&&wired.Unit==""&&wired.Small=="有线"&&tablet.Readout=="—","wired tablet dash");
+            PageCheck(19,size);
+            var onBar=DescendantsOf<CheckBox>(body).Single(x=>AutomationProperties.GetName(x)=="ROG DELTA II · 任务栏");
+            onBar.IsChecked=false;
+            onBar.RaiseEvent(new RoutedEventArgs(CheckBox.ClickEvent));
+            CompatibilityTests.Require(!BarBatteries().Contains(headset)&&BarBatteries().Count==2&&MiniBatteries().Count==3&&
+                IslandBatteries().Count==3,"independent per-device switches");
+            CompatibilityTests.Require(p.Save() && Prefs.Load().PeripheralViews["a"]==5,"device switch saved");
+            p.PeripheralViews.Clear();
+            peripherals.Remove(tablet);
+            CompatibilityTests.Require(BarBatteries().Count==2&&MiniBatteries().Count==2,"disconnect");
+            peripherals.Add(tablet);
+            PageCheck(5,size);
+            PageCheck(4,size);
+            PageCheck(12,size);
+            PageCheck(10,size);
+        }
+
         internal void CheckSettings()
         {
             catalog = new List<StartApp>();
@@ -99,7 +132,8 @@ namespace Relay
             CompatibilityTests.Require(saved.TerminalBlur == 51 && saved.TerminalTransparency == 60 &&
                 saved.WidgetBlur == 50 && saved.WidgetTransparency == 74 && !saved.LiveGlass &&
                 saved.GlassBlur == 24 && saved.Win10TaskbarBlur == (PlatformSupport.IsWindows10 ? (bool?)true : null), "independent glass settings");
-            Console.WriteLine("PASS   build {0}: 10 WPF pages and settings round trip", PlatformSupport.Build);
+            CheckPeripheralSettings(PlatformSupport.IsWindows10?new Size(895,645):size);
+            Console.WriteLine("PASS   build {0}: 11 WPF pages, battery routing and settings round trip", PlatformSupport.Build);
         }
     }
 
@@ -159,6 +193,26 @@ namespace Relay
             Console.WriteLine("PASS   classic taskbar geometry, overflow, missing UIA, blur, tint and opacity");
         }
 
+        static void CheckReports()
+        {
+            int percent; bool? charging;
+            var b=new byte[64]; b[0]=0xcc; b[1]=0x12; b[2]=7; b[5]=5; b[6]=83;
+            var c=(byte[])b.Clone(); c[2]=8; c[5]=1;
+            Require(PeripheralReader.ParseStatus(true,b,c,out percent,out charging)&&percent==83&&charging==true,"headset status");
+            b[5]=0xff; b[6]=0xaa;
+            Require(!PeripheralReader.ParseStatus(true,b,c,out percent,out charging),"sleeping headset");
+            b[0]=3; b[5]=0; b[6]=0;
+            Require(!PeripheralReader.ParseStatus(false,b,null,out percent,out charging),"sleeping mouse");
+            b[5]=86;
+            Require(PeripheralReader.ParseStatus(false,b,null,out percent,out charging)&&percent==86&&charging==false,"OMNI status");
+            b[5]=101;
+            Require(!PeripheralReader.ParseStatus(false,b,null,out percent,out charging),"out of range");
+            b[2]=8; b[5]=97;
+            Require(!PeripheralReader.ParseStatus(false,b,null,out percent,out charging)&&
+                !PeripheralReader.ParseStatus(true,new byte[5],null,out percent,out charging),"bad echo and truncated report");
+            Console.WriteLine("PASS   peripheral report validation");
+        }
+
         static void CheckBuilds()
         {
             foreach (int build in new[] { 9600, 10240, 17133, 17134, 19041, 19045, 21999, 22000, 22621, 26100 })
@@ -189,6 +243,7 @@ namespace Relay
             try
             {
                 CheckBuilds();
+                CheckReports();
                 CheckClassicBar();
                 Program.CreateApp();
                 foreach (int build in new[] { 19045, 22621 })
@@ -196,6 +251,11 @@ namespace Relay
                     PlatformSupport.SimulatedBuild = build;
                     Prefs.Folder = Path.Combine(Environment.CurrentDirectory, "profile-" + build);
                     Directory.CreateDirectory(Prefs.Folder);
+                    var old=new Prefs{Revision=5,IslandItems=new List<string>{"ram","cpu"}};
+                    Require(old.Save(),"legacy profile created");
+                    var imported=Prefs.Load();
+                    Require(imported.Revision==6&&imported.IslandItems.Count==3&&imported.IslandItems.Last()=="peripherals"&&
+                        imported.PeripheralEnabled&&imported.PeripheralBar&&imported.PeripheralMini,"legacy battery defaults");
                     new Relay.Main(true).CheckSettings();
                 }
                 return 0;

@@ -19,7 +19,8 @@ namespace Relay
     {
         internal Action OpenWeather;
         internal const int ArtWidth=318,ArtHeight=92;
-        private const int MaxRows = 8, Header = 36, RowSize = 37;
+        internal const int MaxRows = 8, BatterySlots = 3;
+        private const int Header = 36, RowSize = 37;
         private readonly Prefs settings;
         private readonly Action changed;
         private readonly DesktopLayer desktop;
@@ -43,16 +44,19 @@ namespace Relay
         private static readonly Brush Ink = Fixed(0xff1c1e20), Gold = Fixed(0xffffe128), Line = Fixed(0x26191c1f);
         private readonly SolidColorBrush paper = new SolidColorBrush(Color.FromRgb(245, 247, 247));
         private readonly SolidColorBrush ribbon = new SolidColorBrush(Color.FromRgb(19, 21, 22));
-        private readonly Row[] rows = new Row[MaxRows];
+        private readonly Row[] rows = new Row[MaxRows + BatterySlots];
         private readonly UniformGrid table = new UniformGrid { Columns = 1, Margin = new Thickness(13, 3, 13, 5) };
         private readonly TextBlock counter = Label("", 13, Ink, Din, true);
         private readonly DispatcherTimer timer = new DispatcherTimer(DispatcherPriority.Background);
         private readonly List<KeyValuePair<string, string>> data = new List<KeyValuePair<string, string>>();
+        private readonly List<PeripheralBattery> devices = new List<PeripheralBattery>();
         private readonly FrameworkElement pager, empty;
         private readonly Action hideMini;
         private readonly HwndSourceHook hook;
-        private int page, pages = 1, count = MaxRows, capacity = MaxRows, frost=58, transparency=72;
-        private bool queued, moving, closed;
+        private int page, pages = 1, count, fixedRows, capacity = MaxRows + BatterySlots, frost=58, transparency=72;
+        private int TotalRows { get { return data.Count + devices.Count; } }
+        private int TableHeight { get { return HeaderSize + (count == 0 ? 62 : count * RowSize + 8) + (pages > 1 ? 28 : 0); } }
+        private bool queued, moving, closed, paused;
 
         public Mini(Action showMain, Action hideMini, Action customize,Action settingsClick,Prefs prefs,History history,Artwork artwork,Action save,Brush logoInk)
         {
@@ -269,10 +273,12 @@ namespace Relay
             private readonly TextBlock name = Label("", 13, Ink, Ya, true);
             private readonly TextBlock value = Label("", 17, Ink, Din, true);
             private readonly Spark graph;
+            private readonly Grid metrics = new Grid();
+            private BatteryReadout device;
             internal Row(History history)
             {
                 graph=new Spark(history);
-                var row = new Grid();
+                var row = metrics;
                 row.ColumnDefinitions.Add(new ColumnDefinition {Width=new GridLength(103)});
                 row.ColumnDefinitions.Add(new ColumnDefinition {Width=new GridLength(77)});
                 row.ColumnDefinitions.Add(new ColumnDefinition());
@@ -290,15 +296,113 @@ namespace Relay
                     Stretch = Stretch.Uniform, StretchDirection = StretchDirection.DownOnly };
             }
 
-            internal void Show(KeyValuePair<string, string> item, bool last)
+            private void Attach(UIElement content, bool last)
             {
+                if (Root.Child != content) Root.Child = content;
                 Root.Visibility = Visibility.Visible;
                 Root.BorderThickness = new Thickness(0, 0, 0, last ? 0 : 1);
+            }
+            internal void Show(PeripheralBattery item, bool last, bool paused)
+            {
+                if (device == null) device = new BatteryReadout();
+                Attach(device, last);
+                Root.ToolTip = null;
+                device.Refresh(item, paused);
+            }
+            internal void Show(KeyValuePair<string, string> item, bool last)
+            {
+                Attach(metrics, last);
                 if (name.Text != item.Key) name.Text = item.Key;
                 string next = string.IsNullOrWhiteSpace(item.Value) ? "—" : item.Value;
                 if(value.Text!=next)value.Text=next;
                 graph.Refresh(item.Key);
                 Root.ToolTip=next=="NA"?"暂无可用温度，打开「设置 → 测温与显卡」查看原因。":null;
+            }
+        }
+
+        // Shared by the actual MINI and both settings previews. Keep the meter
+        // aligned with the performance sparklines and the percentage column.
+        internal sealed class BatteryReadout : Grid
+        {
+            private readonly TextBlock category = Label("", 13, Ink, Ya, true);
+            private readonly TextBlock model = Label("", 12, Ink, Din, false);
+            private readonly TextBlock state = Label("", 11, Ink, Ya, true);
+            private readonly TextBlock value = Label("", 17, Ink, Din, true);
+            private readonly BatteryMeter meter = new BatteryMeter();
+            private readonly DockPanel title = new DockPanel();
+            private PeripheralBattery shown;
+            private bool wasPaused;
+
+            internal BatteryReadout()
+            {
+                Background = Brushes.Transparent;
+                ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(103) });
+                ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(77) });
+                ColumnDefinitions.Add(new ColumnDefinition());
+                DockPanel.SetDock(category, Dock.Left);
+                title.Children.Add(category);
+                model.Margin = new Thickness(7, 1, 2, 0);
+                model.TextTrimming = TextTrimming.CharacterEllipsis;
+                title.Children.Add(model);
+                Children.Add(title);
+                Grid.SetColumn(meter, 1);
+                Children.Add(meter);
+                var right = new DockPanel();
+                DockPanel.SetDock(value, Dock.Right);
+                right.Children.Add(value);
+                state.TextAlignment = TextAlignment.Right;
+                state.Margin = new Thickness(0, 0, 8, 0);
+                right.Children.Add(state);
+                Grid.SetColumn(right, 2);
+                Children.Add(right);
+            }
+
+            internal void Refresh(PeripheralBattery item, bool paused)
+            {
+                if (shown == item && wasPaused == paused) return;
+                shown = item;
+                wasPaused = paused;
+                Grid.SetColumnSpan(title, item.Wired ? 2 : 1);
+                category.Text = item.Label;
+                model.Text = item.ShortName == item.Label ? "" : item.ShortName;
+                value.Text = paused ? "已暂停" : item.Readout;
+                state.Text = paused ? "" : item.Wired ? "有线" : item.Charging == true ? "充电中" : "";
+                meter.Visibility = paused || !item.Valid ? Visibility.Hidden : Visibility.Visible;
+                if (!paused && item.Valid) meter.SetLevel(item.Percent);
+                string detail = item.Name + "   " + value.Text + (paused ? "" : "   " + item.State);
+                ToolTip = detail + "\n" + item.Source;
+                AutomationProperties.SetName(this, detail);
+            }
+        }
+
+        private sealed class BatteryMeter : FrameworkElement
+        {
+            private static readonly Brush Rest = Fixed(0xff525659), Low = Fixed(0xffff734b);
+            private int level = -1;
+            internal BatteryMeter()
+            {
+                Width = 70; Height = 20;
+                VerticalAlignment = VerticalAlignment.Center;
+                SnapsToDevicePixels = true;
+            }
+            internal void SetLevel(int percentage)
+            {
+                if (level == percentage) return;
+                level = percentage;
+                InvalidateVisual();
+            }
+            protected override void OnRender(DrawingContext dc)
+            {
+                dc.DrawRoundedRectangle(Ink, null, new Rect(2, 3, 63, 14), 2, 2);
+                dc.DrawRectangle(Ink, null, new Rect(66, 7, 2, 6));
+                for (int i = 0; i < 10; i++)
+                {
+                    double x = 4 + 6 * i;
+                    dc.DrawRectangle(Rest, null, new Rect(x, 6, 5, 8));
+                    double fill = Math.Min(5, (level - i * 10) * .5);
+                    if (fill > 0) dc.DrawRectangle(level <= 20 ? Low : Gold, null,
+                        new Rect(x, 6, Math.Max(1, fill), 8));
+                }
             }
         }
 
@@ -379,7 +483,7 @@ namespace Relay
             transparency=amount;frost=blur;contours.Opacity=lens.SurveyActive?0:map/100d;
             hero.Visibility=art?Visibility.Visible:Visibility.Collapsed;
             controls.Visibility=art?Visibility.Collapsed:Visibility.Visible;
-            if(Math.Abs(Height-(HeaderSize+(data.Count==0?62:count*RowSize+8)+(pages>1?28:0)))>.1)LayoutRows();
+            if(Math.Abs(Height-TableHeight)>.1)LayoutRows();
             if(update&&new WindowInteropHelper(this).Handle!=IntPtr.Zero)Paint();
             RefreshLive();
             SyncExtras();
@@ -415,28 +519,38 @@ namespace Relay
             }
             ribbon.Opacity=.79;
         }
-        public void Update(List<KeyValuePair<string,string>> items)
+        public void Update(List<KeyValuePair<string,string>> items, List<PeripheralBattery> batteries = null, bool paused = false)
         {
             if (closed) return;
+            this.paused = paused;
             int length = items == null ? 0 : items.Count;
             bool changed = length != data.Count;
             for (int i = 0; !changed && i < length; i++) changed = items[i].Key != data[i].Key;
             data.Clear();
             if (items != null) data.AddRange(items);
-            if (changed) { page = 0; LayoutRows(); }
+            int previous = devices.Count;
+            devices.Clear();
+            if (batteries != null) devices.AddRange(batteries);
+            if (changed) page = 0;
+            if (changed || previous != devices.Count) LayoutRows();
             else RenderPage();
         }
 
         private void LayoutRows()
         {
-            pages = Math.Max(1, (data.Count + capacity - 1) / capacity);
+            // Leave up to three devices visible at the bottom of every page.
+            // On very short displays, or with many devices, paginate all rows.
+            int available = Math.Min(capacity, MaxRows + Math.Min(BatterySlots, devices.Count));
+            fixedRows = data.Count > 0 && devices.Count <= BatterySlots && devices.Count < available ? devices.Count : 0;
+            int scrolling = TotalRows - fixedRows, perPage = available - fixedRows;
+            pages = Math.Max(1, (scrolling + perPage - 1) / perPage);
             // Balance the pages to avoid a mostly empty final page.
-            count = (data.Count + pages - 1) / pages;
+            count = (scrolling + pages - 1) / pages + fixedRows;
             page = Math.Min(page, pages - 1);
             pager.Visibility = pages > 1 ? Visibility.Visible : Visibility.Collapsed;
-            empty.Visibility = data.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
-            table.Visibility = data.Count == 0 ? Visibility.Collapsed : Visibility.Visible;
-            Height = HeaderSize + (data.Count == 0 ? 62 : count * RowSize + 8) + (pages > 1 ? 28 : 0);
+            empty.Visibility = count == 0 ? Visibility.Visible : Visibility.Collapsed;
+            table.Visibility = count == 0 ? Visibility.Collapsed : Visibility.Visible;
+            Height = TableHeight;
             RunTimer();
             RenderPage();
             FitLater();
@@ -457,14 +571,19 @@ namespace Relay
 
         private void RenderPage()
         {
-            int first = page * data.Count / pages, end = (page + 1) * data.Count / pages;
+            int scrolling = TotalRows - fixedRows;
+            int first = page * scrolling / pages, end = (page + 1) * scrolling / pages;
             string text = (page + 1).ToString("00") + "   /   " + pages.ToString("00");
             if (counter.Text != text) counter.Text = text;
-            for (int i = 0; i < rows.Length; i++)
+            int slot = 0;
+            for (int i = first; i < end; i++)
             {
-                if (first + i < end) rows[i].Show(data[first + i], first + i == end - 1);
-                else rows[i].Root.Visibility = Visibility.Collapsed;
+                bool last = fixedRows == 0 && i == end - 1;
+                if (i < data.Count) rows[slot++].Show(data[i], last);
+                else rows[slot++].Show(devices[i - data.Count], last, paused);
             }
+            for (int i = 0; i < fixedRows; i++) rows[slot++].Show(devices[i], i == fixedRows - 1, paused);
+            while (slot < rows.Length) rows[slot++].Root.Visibility = Visibility.Collapsed;
         }
 
         private IntPtr WindowMessage(IntPtr hwnd, int msg, IntPtr wp, IntPtr lp, ref bool handled)
@@ -490,7 +609,7 @@ namespace Relay
                 if (source == null || source.CompositionTarget == null) return;
                 var area = Screen.FromHandle(source.Handle).WorkingArea;
                 double scale = source.CompositionTarget.TransformToDevice.M11;
-                int limit = Math.Max(1, Math.Min(MaxRows, (int)((area.Height / scale - HeaderSize - 36) / RowSize)));
+                int limit = Math.Max(1, Math.Min(rows.Length, (int)((area.Height / scale - HeaderSize - 36) / RowSize)));
                 if (limit != capacity) { capacity = limit; LayoutRows(); return; }
                 Bounds r;
                 if (!GetWindowRect(source.Handle, out r)) return;

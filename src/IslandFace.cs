@@ -12,9 +12,10 @@ namespace Relay
 {
     internal sealed class IslandReading
     {
-        internal static readonly string[] Keys={"cpu","gpu","ram","battery","net","disk","system","weather"};
-        internal static readonly string[] Names={"处理器","图形处理器","内存","电池","网络","磁盘","系统","日期、时间和天气"};
-        internal static readonly string[] Descriptions={"温度与占用率","温度与占用率","已用 / 总容量与占用率","电量、供电状态与续航","下载与上传速度","最忙盘符与活动时间","运行时间与进程数","地名、天气与气温"};
+        internal static readonly string[] Keys={"cpu","gpu","ram","battery","net","disk","system","weather","peripherals"};
+        internal static readonly string[] Names={"处理器","图形处理器","内存","电池","网络","磁盘","系统","日期、时间和天气","外设电量"};
+        internal static readonly string[] Descriptions={"温度与占用率","温度与占用率","已用 / 总容量与占用率","电量、供电状态与续航","下载与上传速度","最忙盘符与活动时间","运行时间与进程数","地名、天气与气温","逐台显示所选设备的电量"};
+        const string DevicePrefix="peripherals:";
         internal readonly string Key,Label,Left,Small,Right,Unit;
         internal IslandReading(string key,string label,string left,string small,string right,string unit){
             Key=key;Label=label;Left=left;Small=small;Right=right;Unit=unit;
@@ -23,9 +24,20 @@ namespace Relay
             var result=(requested??new List<string>()).Where(x=>Array.IndexOf(Keys,x)>=0).Distinct().ToList();
             return result.Count==0?Keys.ToList():result;
         }
-        internal static string[] Available(Prefs p, IslandBattery battery){
-            var cycle=p.IslandItems.Where(k=>k!="battery"||battery.HasBattery).ToArray();
-            return cycle.Length!=0?cycle:new[]{"battery"};
+        // Only the category is saved. Runtime slots use stable device keys so a
+        // reconnect or a different enumeration order cannot change the active item.
+        internal static string Category(string key){
+            return key!=null&&key.StartsWith(DevicePrefix,StringComparison.Ordinal)?"peripherals":key;
+        }
+        internal static string[] Available(Prefs p,IslandBattery battery,List<PeripheralBattery> devices=null){
+            var cycle=new List<string>();
+            foreach(var key in p.IslandItems){
+                if(key=="peripherals"){
+                    if(devices!=null)foreach(var device in devices)if(device.Visible)cycle.Add(DevicePrefix+device.Key);
+                }else if(key!="battery"||battery.HasBattery)cycle.Add(key);
+            }
+            if(cycle.Count==0)cycle.Add(p.IslandItems.Contains("peripherals")?"peripherals":"battery");
+            return cycle.ToArray();
         }
         static string Value(Sample s,string key,string format="0"){
             double value=Metric.Value(s.Values,key);
@@ -40,8 +52,17 @@ namespace Relay
             unit=new[]{"B/s","KiB/s","MiB/s","GiB/s","TiB/s"}[i];
             return value.ToString(i==0||value>=100?"0":"0.#",CultureInfo.InvariantCulture);
         }
-        internal static IslandReading From(string key,Sample s,IslandBattery battery,bool paused,bool stale){
+        internal static IslandReading From(string key,Sample s,IslandBattery battery,bool paused,bool stale,List<PeripheralBattery> devices=null){
             if(paused)return new IslandReading("paused","RELAY","已暂停","","Ⅱ","");
+            if(Category(key)=="peripherals"){
+                var device=devices==null?null:devices.FirstOrDefault(d=>d.Visible&&DevicePrefix+d.Key==key);
+                if(device==null)return new IslandReading("peripherals","外设","暂无读数","","—","");
+                string name=device.ShortName;
+                if(device.Wired)return new IslandReading(key,device.Label,name,"有线","—","");
+                string status=device.Charging==true?"充电中":device.Percent<=20?"低电量":"";
+                return new IslandReading(key,device.Label,string.IsNullOrEmpty(name)?"已连接":name,status,
+                    device.Percent.ToString(CultureInfo.InvariantCulture),"%");
+            }
             if(key=="weather"){
                 var now=DateTime.Now;
                 var weather=Weather.ShortText;
@@ -101,10 +122,11 @@ namespace Relay
             "M4,3H16L19,12H1Z M1,13H19V17H1Z M4,14H6V16H4Z M8,14H10V16H8Z",
             "M1,3H19V15H1Z M3,5V13H17V5Z M8,15H12V17H15V18H5V17H8Z",
             "M4.8,17A4.1,4.1 0 0 1 4.35,8.82A5.35,5.35 0 0 1 14.7,9A4,4 0 0 1 15.3,17Z M4.8,15.2H15.3A2.2,2.2 0 0 0 15.3,10.8H13.15A3.62,3.62 0 0 0 5.93,10.6H4.8A2.3,2.3 0 0 0 4.8,15.2Z M13.65,5.6L15.2,2.65L16.7,3.5L15.05,6.48Z M16.2,7.15L19,5.5L19.8,7L16.94,8.5Z",
+            "M1,5H16V15H1Z M3,7V13H14V7Z M17,8H19V12H17Z M4,8H6V12H4Z M7,8H9V12H7Z M10,8H12V12H10Z",
             "M5,3H8V17H5Z M12,3H15V17H12Z"
         };
         internal static FrameworkElement Icon(string key,Brush color){
-            int i=Array.IndexOf(IslandReading.Keys,key);
+            int i=Array.IndexOf(IslandReading.Keys,IslandReading.Category(key));
             var canvas=new Canvas{Width=20,Height=20};
             canvas.Children.Add(new System.Windows.Shapes.Path{Data=Geometry.Parse(Glyphs[i<0?Glyphs.Length-1:i]),Fill=color});
             return canvas;

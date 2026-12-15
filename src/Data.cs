@@ -190,7 +190,11 @@ namespace Relay
         public Dictionary<string,PictureFrame> Frames=new Dictionary<string,PictureFrame>();
         public long ArtworkCheckedUtc;
         public double? WidgetX,WidgetY;
-        public int Revision=5;
+        public int Revision=6;
+        public bool PeripheralEnabled=true,PeripheralMini=true,PeripheralBar=true;
+        public int PeripheralSeconds=5;
+        // Save only local, opaque device keys and display preferences.
+        public Dictionary<string,int> PeripheralViews=new Dictionary<string,int>();
         public int Material=1, Tint=42;
         public bool Alarm=false;
         public int CpuLimit=95, RamLimit=90, HeatLimit=85;
@@ -254,9 +258,15 @@ namespace Relay
                 // The previous capture mode could hide every surface from the viewer.
                 if(p.Revision<4){p.LiveGlass=false;p.Revision=4;}
                 if(p.Revision<5){
-                    if(IslandReading.Keys.Where(k=>k!="weather").All(p.IslandItems.Contains)&&!p.IslandItems.Contains("weather"))p.IslandItems.Add("weather");
+                    if(IslandReading.Keys.Where(k=>k!="weather"&&k!="peripherals").All(p.IslandItems.Contains)&&!p.IslandItems.Contains("weather"))p.IslandItems.Add("weather");
                     p.Revision=5;
                 }
+                if(p.Revision<6){
+                    if(!p.IslandItems.Contains("peripherals"))p.IslandItems.Add("peripherals");
+                    p.Revision=6;
+                }
+                if(p.PeripheralViews==null)p.PeripheralViews=new Dictionary<string,int>();
+                if(!new[]{2,5,10,30}.Contains(p.PeripheralSeconds))p.PeripheralSeconds=5;
                 if(!new[]{500,1000,2000,5000}.Contains(p.Interval))p.Interval=1000;
                 if(!new[]{60,300,900}.Contains(p.Range))p.Range=60;
                 p.Opacity=Clamp(p.Opacity,0,100);p.Offset=Clamp(p.Offset,0,1600);

@@ -114,7 +114,7 @@ namespace Relay
                 noData.Margin=new Thickness(start,0,start,0);
                 double shift=start+Math.Min(115,p.Offset*.35);
                 bandView.Margin=alignLeft?new Thickness(shift,8,150,8):new Thickness(150,8,shift,8);
-                bool data=p.BarOn&&p.Bar.Count>0;
+                bool data=p.BarOn&&(p.Bar.Count>0||BarBatteries().Count>0);
                 bandView.Visibility=data?Visibility.Visible:Visibility.Collapsed;
                 noData.Visibility=data?Visibility.Collapsed:Visibility.Visible;
                 ((TextBlock)noData.Child).Text=p.BarOn?"在「选择指标」中添加任务栏项目":"数据条已隐藏";
@@ -157,6 +157,7 @@ namespace Relay
             var toggle=Switch("显示任务栏数据条",p.BarOn,v=>{p.BarOn=v;repaint();Changed();ConfigureBar();});
             Add(pos,Topline("显示性能数据条","TELEMETRY",toggle));
             Add(pos,Line());
+            Add(pos,SettingRow("外设电量",ActionBtn("\uE83F","选择设备",()=>OpenPeripherals(4)),null,40));
             Add(pos,SettingRow("排列方式",Options(new[]{"单行","双行"},p.DoubleRow?1:0,i=>{p.DoubleRow=i==1;UpdateOption();}),null,40));
             Add(pos,SettingRow("对齐位置",Options(new[]{"空闲区左侧","空闲区右侧"},p.Position,i=>{p.Position=i;UpdateOption();}),null,40));
             Add(pos,SettingRow("向内偏移",Slide(p.Offset,0,1600,5," DIP",v=>{p.Offset=v;repaint();ConfigureBar();}),null,40));
