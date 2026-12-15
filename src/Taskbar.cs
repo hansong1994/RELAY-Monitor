@@ -326,7 +326,7 @@ namespace Relay
                         note="毛玻璃  "+transparency+"%  /  "+(blur>0?"系统模糊":"无模糊");
                     else if(otherManager)note="其他任务栏美化程序正在运行";
                     else if(SystemParameters.HighContrast)note="高对比度 · 使用系统材质";
-                    else {paint=2;note="系统模糊不可用 · 已用石墨着色";}
+                    else {paint=2;note="任务栏玻璃不可用 · 已用石墨着色";}
                 }else note="可调毛玻璃需 Windows 11 XAML 任务栏";
             }
             if (style == 4 || style == 5)
@@ -936,7 +936,7 @@ namespace Relay
                 // policy with ours, including when RELAY later exits.
                 if (otherManager) { nativeStyle = 0; hasOriginal = false; return false; }
             }
-            if (accentFailed) return false;
+            if (accentFailed && (!PlatformSupport.IsWindows10 || now < nextNative)) return false;
             if (requested == nativeStyle && now < nextNative) return true;
             try
             {
@@ -959,6 +959,7 @@ namespace Relay
                 }
                 if (Attribute(tray, true, ref policy))
                 {
+                    accentFailed = false;
                     nativeStyle = requested;
                     nextNative = now + 3000;
                     return true;
@@ -966,6 +967,7 @@ namespace Relay
             }
             catch (EntryPointNotFoundException) { }
             accentFailed = true;
+            nextNative = now + 15000;
             RestoreAccent();
             return false;
         }
@@ -983,6 +985,7 @@ namespace Relay
                     Marshal.StructureToPtr(policy, data.Data, false);
                     return SetWindowCompositionAttribute(hwnd, ref data);
                 }
+                Marshal.StructureToPtr(new Accent(), data.Data, false);
                 if (!GetWindowCompositionAttribute(hwnd, ref data)) return false;
                 policy = (Accent)Marshal.PtrToStructure(data.Data, typeof(Accent));
                 return true;

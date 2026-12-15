@@ -134,10 +134,15 @@ namespace Relay
                 var tray = new System.Drawing.Rectangle(-1920, 200, 1920, (int)Math.Round(30 * dpi));
                 List<Space> remaining;
                 string status;
-                var button = TaskbarLauncher.Allocate(new List<Space> { right }, tray, dpi, true, true, 0,
+                // Feed DIP bounds measured from this tray, not the unscaled 1600-DIP fixture above.
+                var slot = result[1];
+                var button = TaskbarLauncher.Allocate(new List<Space> { slot }, tray, dpi, true, true, 0,
                     new Space(0, 48), new Space(48, 240), out remaining, out status);
-                Require(!button.IsEmpty && tray.Contains(button) && button.Left >= tray.Left + right.Left * dpi &&
+                Require(!button.IsEmpty && tray.Contains(button) && button.Left >= tray.Left + slot.Left * dpi - .0001 &&
                     remaining.Any(x => tray.Left + x.Left * dpi > button.Right), "small taskbar, secondary origin " + dpi);
+                var stale = TaskbarLauncher.Allocate(new List<Space> { new Space(1400 / dpi, 2200 / dpi) },
+                    tray, dpi, true, true, 0, null, null, out remaining, out status);
+                Require(stale.IsEmpty, "reject stale geometry outside monitor");
             }
             Require(Win10Taskbar.AccentState(0) == 2 && Win10Taskbar.AccentState(1) == 3 &&
                 Win10Taskbar.AccentState(60) == 3, "classic blur switch");
