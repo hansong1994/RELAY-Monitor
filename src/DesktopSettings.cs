@@ -38,8 +38,8 @@ namespace Relay
                     band.Visibility=any?Visibility.Visible:Visibility.Collapsed;
                     fields.Visibility=texture.Visibility=any?Visibility.Collapsed:Visibility.Visible;
                     if(any){
-                        int pages=band.Refresh(CompactReadings(devices),p,0);
-                        if(summary!=null&&pages>1)summary.Text+="  ·  预览 1/"+pages;
+                        int rows=band.Refresh(CompactReadings(devices),p);
+                        if(summary!=null&&rows>1)summary.Text+="  ·  共 "+rows+" 行";
                         return;
                     }
                 }
@@ -108,7 +108,7 @@ namespace Relay
             Add(meter,state);Add(meter,Row(power,Pad(Btn("编辑显示指标  →",()=>OpenMetrics(12),White,Ink,32,10),8)),1);
             Add(demo,Pad(meter,16,0,16));
             Add(demo,Pad(Line(),16,0,16));
-            var hint=T(p.MiniCompact?"在「选择指标」中点「任务栏同款」可快速配齐四列。多页时每 6 秒切换，悬停暂停，也可用滚轮翻页。":
+            var hint=T(p.MiniCompact?"每行最多四列，放不下的指标和外设电量自动换行。点「选择指标 → 任务栏同款」可套用任务栏默认指标。":
                 "拖动可一起移动，双击监视器打开总览。可用滚轮翻页。",13,Muted);
             hint.TextWrapping=TextWrapping.Wrap;hint.LineHeight=22;
             Add(demo,Pad(hint,16,10,16,10));

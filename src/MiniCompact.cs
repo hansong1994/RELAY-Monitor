@@ -20,7 +20,7 @@ namespace Relay
             private readonly Dictionary<string,double> widths = new Dictionary<string,double>();
             private List<KeyValuePair<string,string>> previous;
             private double scale;
-            private int opacity, page, pages = 1;
+            private int opacity, rows;
 
             internal CompactBand()
             {
@@ -31,7 +31,7 @@ namespace Relay
                 Children.Add(readings);
             }
 
-            internal int Refresh(List<KeyValuePair<string,string>> items, Prefs prefs, int requested)
+            internal int Refresh(List<KeyValuePair<string,string>> items, Prefs prefs)
             {
                 // Use the narrow contour map behind the lettering, including
                 // when the desktop compositor falls back to solid colours.
@@ -43,22 +43,19 @@ namespace Relay
                 if (scale != dpi || previous == null ||
                     !items.Select(x=>x.Key).SequenceEqual(previous.Select(x=>x.Key)))
                     widths.Clear();
-                else if (opacity == alpha && page == requested && previous.SequenceEqual(items))
-                    return pages;
+                else if (opacity == alpha && previous.SequenceEqual(items))
+                    return rows;
 
                 scale = dpi;
                 opacity = alpha;
                 previous = new List<KeyValuePair<string,string>>(items);
                 var strip = new CompactMetrics(items, true, opacity, scale, widths);
-                pages = strip.Pages(ArtWidth);
-                page = Math.Min(pages - 1, Math.Max(0, requested));
-                readings.Source = items.Count == 0 ? null : strip.Render(ArtWidth, BandHeight, page);
+                readings.Source = strip.RenderRows(ArtWidth, BandHeight, out rows);
+                Height = rows * BandHeight;
                 string label = string.Join("，",items.Select(x=>x.Key+" "+x.Value));
                 AutomationProperties.SetName(readings,label);
-                string position = pages > 1 ? string.Format("第 {0} / {1} 页",page+1,pages) : "";
-                AutomationProperties.SetItemStatus(readings,position);
-                ToolTip = pages > 1 ? position+"　·　每 6 秒翻页，悬停暂停，滚轮切换" : null;
-                return pages;
+                AutomationProperties.SetItemStatus(readings,"共 "+rows+" 行");
+                return rows;
             }
         }
     }

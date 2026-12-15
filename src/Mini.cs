@@ -47,6 +47,12 @@ namespace Relay
         private readonly Row[] rows = new Row[MaxRows + BatterySlots];
         private readonly UniformGrid table = new UniformGrid { Columns = 1, Margin = new Thickness(13, 3, 13, 5) };
         private readonly CompactBand band = new CompactBand();
+        private readonly ScrollViewer bandHost = new ScrollViewer {
+            HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled,
+            VerticalScrollBarVisibility = ScrollBarVisibility.Hidden,
+            Focusable = false
+        };
+        private int workHeight = int.MaxValue;
         private readonly TextBlock counter = Label("", 13, Ink, Din, true);
         private readonly DispatcherTimer timer = new DispatcherTimer(DispatcherPriority.Background);
         private readonly List<KeyValuePair<string, string>> data = new List<KeyValuePair<string, string>>();
@@ -57,8 +63,18 @@ namespace Relay
         private int page, pages = 1, count, fixedRows, capacity = MaxRows + BatterySlots, frost=58, transparency=72;
         private int TotalRows { get { return data.Count + devices.Count; } }
         private bool Compact { get { return settings.MiniCompact && TotalRows > 0; } }
-        private int TableHeight { get { return HeaderSize + (Compact ? CompactBand.BandHeight :
-            count == 0 ? 62 : count * RowSize + 8 + (pages > 1 ? 28 : 0)); } }
+        private int TableHeight
+        {
+            get
+            {
+                if (Compact)
+                {
+                    int available = Math.Max(CompactBand.BandHeight, workHeight - HeaderSize);
+                    return HeaderSize + Math.Min((int)band.Height, available);
+                }
+                return HeaderSize + (count == 0 ? 62 : count * RowSize + 8 + (pages > 1 ? 28 : 0));
+            }
+        }
         private bool queued, moving, closed, paused;
 
         public Mini(Action showMain, Action hideMini, Action customize,Action settingsClick,Prefs prefs,History history,Artwork artwork,Action save,Brush logoInk)
@@ -108,7 +124,8 @@ namespace Relay
             empty.VerticalAlignment = VerticalAlignment.Center;
             content.Children.Add(empty);
             content.Children.Add(table);
-            content.Children.Add(band);
+            bandHost.Content = band;
+            content.Children.Add(bandHost);
             for (int i = 0; i < rows.Length; i++)
             {
                 rows[i] = new Row(history);
@@ -543,16 +560,15 @@ namespace Relay
 
         private void LayoutRows()
         {
-            // The data band also serves as the page indicator. Keep its height
-            // constant when peripherals connect or the selected metrics change.
-            band.Visibility = Compact ? Visibility.Visible : Visibility.Collapsed;
+            bandHost.Visibility = band.Visibility = Compact ? Visibility.Visible : Visibility.Collapsed;
             contours.Visibility = Compact ? Visibility.Collapsed : Visibility.Visible;
             if (Compact)
             {
                 pager.Visibility = table.Visibility = empty.Visibility = Visibility.Collapsed;
-                Height = TableHeight;
+                page = 0;
+                pages = 1;
+                timer.Stop();
                 RenderPage();
-                RunTimer();
                 FitLater();
                 return;
             }
@@ -593,12 +609,13 @@ namespace Relay
             {
                 var readings = new List<KeyValuePair<string,string>>(data);
                 Main.AppendPeripheralReadings(readings,devices,paused);
-                int total = band.Refresh(readings,settings,page);
-                if (pages != total)
+                band.Refresh(readings,settings);
+                // A wider live reading may require a new line even when the
+                // number of metrics and devices stays the same.
+                if (Height != TableHeight)
                 {
-                    pages = total;
-                    page = Math.Min(page,pages-1);
-                    RunTimer();
+                    Height = TableHeight;
+                    FitLater();
                 }
                 return;
             }
@@ -640,6 +657,10 @@ namespace Relay
                 if (source == null || source.CompositionTarget == null) return;
                 var area = Screen.FromHandle(source.Handle).WorkingArea;
                 double scale = source.CompositionTarget.TransformToDevice.M11;
+                // Grow to fit all rows. Only scroll continuously when the
+                // entire work area on this monitor is shorter than the card.
+                workHeight = (int)Math.Floor(area.Height / scale);
+                if (Compact && Height != TableHeight) { Height = TableHeight; FitLater(); return; }
                 int limit = Math.Max(1, Math.Min(rows.Length, (int)((area.Height / scale - HeaderSize - 36) / RowSize)));
                 if (limit != capacity) { capacity = limit; LayoutRows(); return; }
                 Bounds r;

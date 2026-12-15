@@ -169,17 +169,28 @@ namespace Relay
             return starts;
         }
 
-        internal int Pages(double width) { return Breaks(width).Count - 1; }
-
-        internal DrawingImage Render(double width, double height, int page)
+        // One continuous plate and one set of corner accents for the entire
+        // desktop widget. Keep related readings together when wrapping.
+        internal DrawingImage RenderRows(double width, double rowHeight, out int rows)
         {
-            if (Count == 0 || width <= Margins || height <= 10) return null;
+            rows = 0;
+            if (Count == 0 || width <= Margins || rowHeight <= 10) return null;
             var starts = Breaks(width);
-            int pages = starts.Count - 1;
-            page = Math.Max(0, Math.Min(page, pages - 1));
+            rows = starts.Count - 1;
             var group = new DrawingGroup();
             using (var dc = group.Open())
-                Paint(dc, starts[page], starts[page + 1], width, height, page, pages);
+            {
+                PaintPlate(dc, width, rowHeight * rows, null);
+                for (int row = 0; row < rows; row++)
+                {
+                    double top = row * rowHeight;
+                    if (row > 0)
+                        dc.DrawRectangle(Line, null, new Rect(10, top, width - 22, 1 / dpi));
+                    dc.PushTransform(new TranslateTransform(0, top));
+                    PaintCells(dc, starts[row], starts[row + 1], width, rowHeight);
+                    dc.Pop();
+                }
+            }
             var image = new DrawingImage(group);
             image.Freeze();
             return image;
@@ -207,8 +218,7 @@ namespace Relay
             dc.DrawText(text, origin);
         }
 
-        internal void Paint(DrawingContext dc, int first, int end, double width, double height, int page, int pages,
-                            LiquidBar glass = null)
+        private void PaintPlate(DrawingContext dc, double width, double height, LiquidBar glass)
         {
             if (glass != null)
             {
@@ -237,18 +247,28 @@ namespace Relay
                 Slash(dc, width - 12, height - 10, 2, 7, 3);
                 Slash(dc, width - 8, height - 10, 2, 7, 3);
             }
+        }
+
+        internal void Paint(DrawingContext dc, int first, int end, double width, double height, int page, int pages,
+                            LiquidBar glass = null)
+        {
+            PaintPlate(dc, width, height, glass);
             if (pages > 1)
             {
                 double margin = glass == null ? 8 : height * .5;
                 double segment = (width - margin * 2 - 5) / pages;
                 dc.DrawRectangle(Signal, null, new Rect(margin + page * segment, height - 1, segment, 1));
             }
+            PaintCells(dc, first, end, width, height);
+        }
+
+        private void PaintCells(DrawingContext dc, int first, int end, double width, double height)
+        {
             double left = 10, mid = height / 2, dy = Math.Min(8.5, height / 4);
             double extra = 0, inset = 8;
             if (desktop && end > first)
             {
-                // Distribute surplus space on sparse pages. Compress just the
-                // cells when necessary, keeping the plate and page marker fixed.
+                // Distribute spare space within this row only.
                 double natural = Width(first, end) - Margins;
                 double available = width - Margins;
                 extra = Math.Max(0, available - natural) / (end - first);

@@ -141,7 +141,7 @@ namespace Relay
                 var strip = new CompactMetrics(shuffled, true, 42, dpi, widths);
                 CompatibilityTests.Require(shuffled.SequenceEqual(original) && strip.Count == 4 &&
                     new[] { "CPU|CPU温", "GPU|GPU温", "RAM|DISK", "↓|↑" }.All(widths.ContainsKey) &&
-                    strip.Pages(Mini.ArtWidth) == 1, "compact pairs at scale " + dpi);
+                    strip.Breaks(Mini.ArtWidth).Count - 1 == 1, "compact pairs at scale " + dpi);
                 var single = ShortReadings(new List<string> { "cpuTemp" });
                 single.Add(new KeyValuePair<string, string>("耳机", "84%"));
                 CompatibilityTests.Require(new CompactMetrics(single, true, 42, dpi, widths).Count == 2,
@@ -169,16 +169,27 @@ namespace Relay
                 CheckMiniFrame("mini-compact", 1);
                 p.PeripheralMini = true;
                 UpdateMini();
-                mini.AdvanceForTest();
-                CheckMiniFrame("mini-peripherals", 2, 1);
+                CheckMiniFrame("mini-peripherals", 2);
                 // An unpaired RAM reading fits between CPU and GPU. Do not
                 // move a peripheral into the gap or select a disk implicitly.
                 p.MiniItems = "cpu cpuTemp ram gpu gpuTemp down up".Split(' ').ToList();
                 UpdateMini();
                 CheckMiniFrame("mini-seven", 2);
-                mini.AdvanceForTest();
+                // Disconnect and reconnect without changing the selected metrics.
+                var devices = peripherals;
+                peripherals = new List<PeripheralBattery>();
                 UpdateMini();
-                mini.CheckCompactPage(2, 1);
+                CheckMiniFrame("mini-disconnected", 1);
+                peripherals = devices;
+                UpdateMini();
+                mini.CheckCompactRows(2);
+                p.MiniItems = saved.MiniItems.Concat("freq logical cpuPower cpuFan vram ramUsed rx tx".Split(' ')).ToList();
+                UpdateMini();
+                var many = new CompactMetrics(CompactReadings(MiniBatteries()), true, 42, 1, new Dictionary<string,double>());
+                int rows = many.Breaks(Mini.ArtWidth).Count - 1;
+                CompatibilityTests.Require(rows >= 3, "multi-row fixture");
+                CheckMiniFrame("mini-multiple", rows);
+                mini.CheckSmallDesktop();
                 p.MiniItems = saved.MiniItems.ToList();
                 p.PeripheralMini = false;
                 p.WidgetArt = false;
@@ -187,24 +198,27 @@ namespace Relay
                 CheckMiniFrame("mini-no-art", 1);
                 p.MiniItems.Clear();
                 UpdateMini();
-                mini.CheckCompactPage(0);
+                mini.CheckCompactRows(0);
                 p.PeripheralMini = true;
                 UpdateMini();
-                mini.CheckCompactPage(1);
+                mini.CheckCompactRows(1);
                 p.MiniItems = saved.MiniItems.ToList();
                 UpdateMini();
                 ClickCheckButton("纵向曲线");
                 CompatibilityTests.Require(!p.MiniCompact && mini.Height > Mini.ArtHeight + 46 &&
                     p.MiniItems.SequenceEqual(saved.MiniItems), "restore MINI curves without dropping metrics");
+                p.MiniItems.Add("freq");
+                UpdateMini();
+                mini.CheckVerticalPages();
             }
             finally { mini.Close(); mini = null; }
         }
 
-        void CheckMiniFrame(string name, int pageCount, int index = 0)
+        void CheckMiniFrame(string name, int rows)
         {
             CompatibilityTests.Require(!mini.IsVisible && mini.Width == Mini.ArtWidth &&
-                mini.Height == (p.WidgetArt ? Mini.ArtHeight : 36) + 46, name + " dimensions");
-            mini.CheckCompactPage(pageCount,index);
+                mini.Height == (p.WidgetArt ? Mini.ArtHeight : 36) + rows * 46, name + " dimensions");
+            mini.CheckCompactRows(rows);
             var frame = (FrameworkElement)mini.Content;
             var size = new Size(mini.Width, mini.Height);
             frame.Measure(size);
@@ -216,8 +230,11 @@ namespace Relay
             CompatibilityTests.Require(image.Source != null && readings.Contains("CPU温 41°C") &&
                 readings.Contains("GPU 70%") && readings.Contains("↓ 78.9K/s") &&
                 readings.Contains("DISK C: 1%") == p.MiniItems.Contains("busyDisk") &&
-                readings.Contains("数位板 —") == p.PeripheralMini, name + " compact metrics and wired tablet");
-            CompatibilityTests.Require(strip.ActualWidth > 0 && strip.ActualHeight > 0 &&
+                readings.Contains("数位板 —") == MiniBatteries().Any(d => d.Wired), name + " compact metrics and wired tablet");
+            CompatibilityTests.Require(rows == 1 || AutomationProperties.GetItemStatus(image) == "共 " + rows + " 行",
+                name + " accessible row count");
+            CompatibilityTests.Require(strip.ActualWidth > 0 && strip.ActualHeight == rows * 46 &&
+                image.ActualHeight == rows * 46 && Math.Abs(image.Source.Height - rows * 46) < 1 &&
                 Math.Abs(strip.TransformToAncestor(frame).Transform(new Point()).Y + strip.ActualHeight - size.Height) < 1,
                 name + " strip below header");
             // Simulate the 14-DIP region normally applied by DesktopLayer to the HWND.
@@ -258,19 +275,44 @@ namespace Relay
 
     internal sealed partial class Mini
     {
-        internal void AdvanceForTest() { Step(1); }
-        internal void CheckCompactPage(int expected, int index = 0)
+        internal void CheckCompactRows(int expected)
         {
+            CompatibilityTests.Require(pages == 1 && page == 0 && !timer.IsEnabled &&
+                pager.Visibility == Visibility.Collapsed && table.Visibility == Visibility.Collapsed,
+                "horizontal MINI never paginates");
             if (expected == 0)
             {
                 CompatibilityTests.Require(empty.Visibility == Visibility.Visible && band.Visibility == Visibility.Collapsed,
                     "show the metric chooser when MINI has no data");
                 return;
             }
-            CompatibilityTests.Require(pages == expected && table.Visibility == Visibility.Collapsed &&
-                pager.Visibility == Visibility.Collapsed && band.Visibility == Visibility.Visible,
-                "compact pages without vertical rows or footer, expected " + expected + ", got " + pages);
-            CompatibilityTests.Require(page == index, "page after device change");
+            CompatibilityTests.Require(band.Visibility == Visibility.Visible && band.Height == expected * 46 &&
+                Height == HeaderSize + expected * 46, "compact band row count " + expected);
+        }
+
+        internal void CheckSmallDesktop()
+        {
+            workHeight = HeaderSize + CompactBand.BandHeight * 2;
+            LayoutRows();
+            var frame = (FrameworkElement)Content;
+            var size = new Size(Width, Height);
+            frame.Measure(size);
+            frame.Arrange(new Rect(size));
+            frame.UpdateLayout();
+            CompatibilityTests.Require(Height == workHeight && bandHost.ScrollableHeight > 0 &&
+                pages == 1 && !timer.IsEnabled, "continuous overflow on short desktop");
+            workHeight = int.MaxValue;
+            LayoutRows();
+            CompatibilityTests.Require(Height == HeaderSize + band.Height, "restore full desktop height");
+        }
+
+        internal void CheckVerticalPages()
+        {
+            CompatibilityTests.Require(pages > 1 && page == 0 && pager.Visibility == Visibility.Visible &&
+                table.Visibility == Visibility.Visible && band.Visibility == Visibility.Collapsed,
+                "preserve vertical pagination");
+            Step(1);
+            CompatibilityTests.Require(page == 1, "advance vertical layout");
         }
     }
 
