@@ -141,11 +141,11 @@ namespace Relay
                 if (currentBlur != host.frost)
                 {
                     currentBlur = host.frost;
-                    if (fallback) Glass.Apply(this, 0, 0);
+                    if (fallback && !PlatformSupport.IsWindows10) Glass.Apply(this, 0, 0);
                     fallback = !WidgetBlur.Apply(this, currentBlur);
-                    if (fallback) Glass.Apply(this, currentBlur > 0 ? 1 : 0, 24);
+                    if (fallback && !PlatformSupport.IsWindows10) Glass.Apply(this, currentBlur > 0 ? 1 : 0, 24);
                 }
-                if (SystemParameters.HighContrast) tiles.Tint.Opacity = 1;
+                if (SystemParameters.HighContrast || (PlatformSupport.IsWindows10 && fallback)) tiles.Tint.Opacity = 1;
             }
 
             // Use wall time, not the performance read interval. No timer is

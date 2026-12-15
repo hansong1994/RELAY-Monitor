@@ -1,6 +1,6 @@
-# RELAY 界标 2.15.2 使用指南
+# RELAY 界标 2.16.0 使用指南
 
-[返回项目首页](../README.md) · [下载和校验文件](https://github.com/hansong1994/RELAY-Monitor/releases/tag/v2.15.2) · [联网和本地数据](privacy.md)
+[返回项目首页](../README.md) · [Windows 10 兼容说明](windows10.md) · [联网和本地数据](privacy.md)
 
 RELAY 是一款采用《明日方舟：终末地》美术风格的非官方 Windows 性能监视器。可以只在任务栏看温度和网速，也可以在桌面摆放性能小窗、便笺和天气卡片。
 
@@ -8,12 +8,12 @@ RELAY 是一款采用《明日方舟：终末地》美术风格的非官方 Wind
 
 ## 安装与首次启动
 
-适用环境为 Windows 11 x64，需 .NET Framework 4.8 或更高版本。安装包支持离线安装。
+本兼容测试版面向 Windows 10 22H2 x64 与 Windows 11 x64，需 .NET Framework 4.8 或更高版本。安装包支持离线安装。
 
-1. 下载 `Relay-Setup-2.15.2-x64.exe`。此版本安装包未签名，Windows 可能显示「未知发布者」。请确认下载来源，并在下载目录用 PowerShell 核对 SHA-256。若结果与发布页提供的校验值不一致，请勿运行。
+1. 使用 `Relay-Setup-2.16.0-x64.exe`。此版本安装包未签名，Windows 可能显示「未知发布者」。请确认下载来源，并在下载目录用 PowerShell 核对 SHA-256。若结果与同版本安装包配套的校验值不一致，请勿运行。
 
    ```powershell
-   Get-FileHash -Algorithm SHA256 .\Relay-Setup-2.15.2-x64.exe
+   Get-FileHash -Algorithm SHA256 .\Relay-Setup-2.16.0-x64.exe
    ```
 
 2. 打开安装包，点击「立即安装」。程序按当前用户安装到 `%LOCALAPPDATA%\Programs\RelayMonitor`，可从 Windows 开始菜单启动。
@@ -52,7 +52,7 @@ RELAY 是一款采用《明日方舟：终末地》美术风格的非官方 Wind
 
 ### 任务栏
 
-在「任务栏」页，左侧「整条任务栏」控制材质、透明度、模糊半径和等高线。右侧「显示性能数据条」控制读数、单双行、对齐与全屏隐藏。恢复 Windows 外观时选择「系统原样」，仍可保留读数。
+在「任务栏」页，左侧「整条任务栏」控制材质、透明度、模糊和等高线。Windows 10 使用系统模糊开关，Windows 11 可调节模糊半径。右侧「显示性能数据条」控制读数、单双行、对齐与全屏隐藏。恢复 Windows 外观时选择「系统原样」，仍可保留读数。
 
 **试试把 CPU 温度放在占用率下面。** 先选「双行」，再点「选择指标 → 处理器」，启用 CPU 占用率和 CPU 温度，返回后在「显示顺序」让两项相邻。显卡也可以这样设置。
 

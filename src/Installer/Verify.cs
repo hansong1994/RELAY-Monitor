@@ -90,12 +90,15 @@ namespace RelaySetup
                 Require(!Directory.Exists(root), "Test folder already exists.");
                 var assembly = Assembly.LoadFile(Path.GetFullPath(args[0]));
                 var pkg = Payload.Read(assembly);
-                Require(assembly.GetName().Version.ToString() == "2.15.2.0", "Wrong installer version.");
+                Require(assembly.GetName().Version.ToString() == Relay.PlatformSupport.AssemblyVersion, "Wrong installer version.");
                 string personal = Path.Combine(root, "personal.txt");
                 string relay = Path.Combine(root, "Relay.exe");
                 string readme = Path.Combine(root, "README.md");
                 using (var tx = new Deployment(root)) { tx.Install(pkg, new Payload(null)); tx.Commit(); }
                 CheckFiles(root, pkg);
+                foreach (var file in new[] { relay, Path.Combine(root, "Uninstall.exe") })
+                    Require(AssemblyName.GetAssemblyName(file).Version.ToString() == Relay.PlatformSupport.AssemblyVersion,
+                        "Mismatched payload version: " + file);
                 File.WriteAllLines(Path.Combine(folder, "SHA256.txt"), pkg.Lines);
                 foreach (string line in pkg.Lines) Console.WriteLine(line);
                 Console.WriteLine("PASS   clean deployment and SHA-256 verification");

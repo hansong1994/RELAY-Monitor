@@ -59,7 +59,7 @@ namespace Relay
         void Round(){
             Bounds r;
             if(handle==IntPtr.Zero||!GetWindowRect(handle,out r))return;
-            int n=2; DwmSetWindowAttribute(handle,33,ref n,4);
+            if(PlatformSupport.IsWindows11){int n=2; DwmSetWindowAttribute(handle,33,ref n,4);}
             int d=(int)Math.Round(Math.Max(96,GetDpiForWindow(handle))/96d*28);
             var region=CreateRoundRectRgn(0,0,r.R-r.L+1,r.B-r.T+1,d,d);
             if(region!=IntPtr.Zero&&SetWindowRgn(handle,region,true)==0)DeleteObject(region);

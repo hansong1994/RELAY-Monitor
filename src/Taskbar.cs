@@ -41,7 +41,8 @@ namespace Relay
         private double dpi;
         private Rectangle taskRect;
         private IntPtr tray, foreground;
-        private bool xaml, accentFailed, hasOriginal;
+        private bool xaml, accentFailed, hasOriginal, otherManager;
+        private long nextManagerCheck;
         private Accent original;
         private List<Space> scannedSpaces, spaces;
         private Space? startButton, searchButton;
@@ -165,6 +166,11 @@ namespace Relay
                               int transparency=76,int blur=32,int tone=0,int contours=76)
         {
             if (disposed) return;
+            if (PlatformSupport.IsWindows10 && (this.transparency!=transparency || this.blur!=blur || this.tone!=tone))
+            {
+                nextNative = 0;
+                accentFailed = false;
+            }
             this.transparency=transparency;this.blur=blur;this.tone=tone;
             texture=style==0?0:Math.Max(0,Math.Min(100,contours));
             if(style!=6){EndScene(false);material.Set(IntPtr.Zero,0,0,0);}
@@ -242,7 +248,8 @@ namespace Relay
                 RestoreAccent();
                 tray = found;
                 accentFailed = false;
-                xaml = HasXaml(tray);
+                nextManagerCheck = 0;
+                xaml = PlatformSupport.IsWindows11 && HasXaml(tray);
                 taskRect = new Rectangle();
             }
             MonitorInfo mi = new MonitorInfo();
@@ -314,6 +321,12 @@ namespace Relay
                     note=material.Status;
                     if (reducedBlur && note.StartsWith("毛玻璃  ", StringComparison.Ordinal))
                         note = "毛玻璃  " + transparency + "%  /  " + blur + " px";
+                }else if(PlatformSupport.IsWindows10){
+                    if(TryAccent(style,now))
+                        note="毛玻璃  "+transparency+"%  /  "+(blur>0?"系统模糊":"无模糊");
+                    else if(otherManager)note="其他任务栏美化程序正在运行";
+                    else if(SystemParameters.HighContrast)note="高对比度 · 使用系统材质";
+                    else {paint=2;note="系统模糊不可用 · 已用石墨着色";}
                 }else note="可调毛玻璃需 Windows 11 XAML 任务栏";
             }
             if (style == 4 || style == 5)
@@ -521,7 +534,8 @@ namespace Relay
                     if (found == null || (launchAllowed && now - started >= 2700))
                     {
                         launchValidUntil = 0;
-                        if (++failedScans >= 2 || launchAllowed) scannedSpaces = new List<Space>();
+                        if (++failedScans >= 2 || launchAllowed || PlatformSupport.IsWindows10)
+                            scannedSpaces = new List<Space>();
                         nextScan = now + (launchAllowed ? 850 : 1800);
                     }
                     else
@@ -531,7 +545,8 @@ namespace Relay
                         startButton = start;
                         searchButton = search;
                         launchValidUntil = started + 2700;
-                        nextScan = launchAllowed ? Math.Max(now + 350, started + 1400) : now + 3800;
+                        nextScan = launchAllowed || PlatformSupport.IsWindows10 ?
+                            Math.Max(now + 350, started + 1400) : now + 3800;
                     }
                     dirty = true;
                     if (enabled || texture>0 || WantsScene || onLaunch != null) Refresh();
@@ -542,6 +557,9 @@ namespace Relay
         private static List<Space> GetSpaces(IntPtr hwnd, Rectangle rect, double scale, bool locate,
                                              out Space? start, out Space? search)
         {
+            if (PlatformSupport.IsWindows10)
+                return Win10Taskbar.GetSpaces(hwnd, new Pixels(rect.Left, rect.Top, rect.Width, rect.Height),
+                                               scale, locate, out start, out search);
             start = search = null;
             List<Space> occupied = new List<Space>();
             var root = AutomationElement.FromHandle(hwnd);
@@ -905,15 +923,40 @@ namespace Relay
 
         private bool TryAccent(int requested, long now)
         {
+            if (PlatformSupport.IsWindows10)
+            {
+                if (SystemParameters.HighContrast) { RestoreAccent(); return false; }
+                if (now >= nextManagerCheck)
+                {
+                    nextManagerCheck = now + 15000;
+                    try { otherManager = ShellGlass.OtherManager(); }
+                    catch (Exception) { otherManager = false; }
+                }
+                // Another manager now owns the taskbar. Do not overwrite its
+                // policy with ours, including when RELAY later exits.
+                if (otherManager) { nativeStyle = 0; hasOriginal = false; return false; }
+            }
             if (accentFailed) return false;
             if (requested == nativeStyle && now < nextNative) return true;
             try
             {
-                if (nativeStyle == 0) hasOriginal = Attribute(tray, false, ref original);
+                if (nativeStyle == 0)
+                {
+                    try { hasOriginal = Attribute(tray, false, ref original); }
+                    catch (EntryPointNotFoundException) { hasOriginal = false; }
+                }
                 Accent policy = new Accent();
-                policy.State = requested == 4 ? 2 : 4;
                 policy.Flags = 2;
-                policy.Color = requested == 4 ? 0x001c1714u : 0x98211b18u;
+                if (requested == 6)
+                {
+                    policy.State = Win10Taskbar.AccentState(blur);
+                    policy.Color = ShellGlass.Tint(transparency, tone, tone == 0 && ShellGlass.LightTheme());
+                }
+                else
+                {
+                    policy.State = requested == 4 ? 2 : PlatformSupport.IsWindows10 ? 3 : 4;
+                    policy.Color = requested == 4 ? 0x001c1714u : 0x98211b18u;
+                }
                 if (Attribute(tray, true, ref policy))
                 {
                     nativeStyle = requested;

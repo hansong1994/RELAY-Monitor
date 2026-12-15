@@ -23,6 +23,10 @@ namespace Relay
         public static bool Apply(Window window, int strength)
         {
             if (window == null || !window.CheckAccess()) return false;
+            // Windows 10 has no DWMWA_USE_HOSTBACKDROPBRUSH for Win32 windows.
+            // Apply an accent directly to the WPF HWND. Do this for zero too:
+            // live refraction and minimized menus must release the old effect.
+            if (PlatformSupport.IsWindows10) return Glass.ApplyWidget(window, strength);
             Layer layer = null;
             try
             {
@@ -30,7 +34,7 @@ namespace Relay
                 {
                     if (strength <= 0) return true;
                     IntPtr hwnd = new WindowInteropHelper(window).Handle;
-                    if (hwnd == IntPtr.Zero || Environment.OSVersion.Version.Build < 22000 || SystemParameters.HighContrast)
+                    if (hwnd == IntPtr.Zero || !PlatformSupport.IsWindows11 || SystemParameters.HighContrast)
                         return false;
                     layer = new Layer(window, hwnd);
                     layer.Attach();

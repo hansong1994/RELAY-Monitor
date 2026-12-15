@@ -62,6 +62,7 @@ namespace Relay
             slider.ValueChanged+=delegate{int k=(int)Math.Round(slider.Value);label.Text=k+unit;act(k);Changed();};
             return Row(slider,label);
         }
+        const string Win10FrostHint="系统磨砂　0 关闭　·　1–50 模糊　·　51–100 亚克力";
         void UpdateOption(){Changed();ConfigureBar();Navigate(page,true);}
         FrameworkElement TaskbarPage(){
             var wrap=Pad(Stack(),24,0,24,14);
@@ -103,7 +104,7 @@ namespace Relay
             bandView.HorizontalAlignment=noData.HorizontalAlignment=alignLeft?H.Left:H.Right;
             Add(preview,bandView);Add(preview,Pad(noData,18,0,18));
             Action repaint=delegate{
-                if(glass){blur.Radius=p.GlassBlur;tint.Opacity=1-p.GlassTransparency/100d;}
+                if(glass){blur.Radius=BarBlur;tint.Opacity=1-p.GlassTransparency/100d;}
                 bool liquid=glass&&p.Liquid&&p.LiquidBar;
                 map.Background=liquid?Taskbar.LiquidPreview(p.Refraction,p.Edge,p.Dispersion,p.Highlight,p.TaskbarContours,p.CenterPower,p.Relief*p.TaskbarContours/100):sampleTexture;
                 map.Opacity=liquid?1:p.Style==0?0:p.TaskbarContours/100d;
@@ -135,14 +136,17 @@ namespace Relay
                 Add(opts,Pad(btn,0,0,i==4?0:4));
             }
             Add(style,opts);
-            string prompt=glass?"透明度越高，透出的背景越多。模糊半径为 0 时保留原始细节。":
-                p.Style==3?"前台窗口最大化时切换至石墨色，其他时候显示工业黄线。":"切换到玻璃样式后可调节透明度、模糊半径与色调。";
+            string prompt=glass&&PlatformSupport.IsWindows10?"Windows 10 · 系统固定模糊强度，透明度可单独调节。":
+                glass?"透明度越高，透出的背景越多。模糊半径为 0 时保留原始细节。":
+                p.Style==3?"前台窗口最大化时切换至石墨色，其他时候显示工业黄线。":"切换到玻璃样式后可设置透明度、模糊与色调。";
             var tip=T(prompt,12,Muted);tip.Height=35;tip.Padding=new Thickness(0,9,0,0);tip.ToolTip=prompt;
             Add(style,tip);
             Add(style,Line());
             var glassControls=Stack();glassControls.IsEnabled=glass;glassControls.Opacity=glass?1:.58;
             Add(glassControls,SettingRow("任务栏透明度",Slide(p.GlassTransparency,0,100,1," %",v=>{p.GlassTransparency=v;repaint();ConfigureBar();}),null,43));
-            Add(glassControls,SettingRow("模糊半径",Slide(p.GlassBlur,0,60,1," px",v=>{p.GlassBlur=v;repaint();ConfigureBar();}),null,43));
+            if(PlatformSupport.IsWindows10)
+                Add(glassControls,SettingRow("系统模糊",Switch("任务栏系统模糊",BarBlur>0,v=>{p.Win10TaskbarBlur=v;Changed();repaint();ConfigureBar();}),null,43));
+            else Add(glassControls,SettingRow("模糊半径",Slide(p.GlassBlur,0,60,1," px",v=>{p.GlassBlur=v;repaint();ConfigureBar();}),null,43));
             Add(glassControls,SettingRow("玻璃色调",Options(new[]{"自动","亮色","石墨"},p.GlassTone,i=>{p.GlassTone=i;UpdateOption();}),null,43));
             Add(style,glassControls);
             var depth=Slide(p.TaskbarContours,0,100,1," %",v=>{p.TaskbarContours=v;repaint();ConfigureBar();});
@@ -230,7 +234,10 @@ namespace Relay
             Add(l,SettingRow("登录时启动",Switch("登录时启动",AutoStart(),ChangeStartup),"自动恢复上次启用的工具。"));
             Add(l,SettingRow("关闭主面板后继续监测",Switch("关闭主面板后继续监测",p.TrayClose,v=>{p.TrayClose=v;Changed();}),"关闭后保留托盘图标与已启用的工具。",62));
             Add(l,Line());
-            var about=T("RELAY 2.15.2  ·  非官方桌面工具。内置插画、头像和标识来自鹰角网络官网。任务栏使用 TranslucentTB 的 ExplorerTAP 组件（GPLv3）。",12,Muted);
+            var mode=PlatformSupport.IsWindows10?"Windows 10 兼容模式":PlatformSupport.SystemName;
+            var about=T("RELAY "+PlatformSupport.Release+"  ·  "+mode+"  ·  "+PlatformSupport.Build+" x64\n"+
+                "非官方桌面工具。内置插画、头像和标识来自鹰角网络官网。\n"+
+                (PlatformSupport.IsWindows10?"任务栏使用 Windows 10 系统效果。":"内置 TranslucentTB 的 ExplorerTAP 组件（GPLv3）。"),12,Muted);
             about.TextWrapping=TextWrapping.Wrap;about.LineHeight=19;Add(l,Pad(about,0,12));
             Add(r,Topline("高负载提醒","ALERTS",Switch("高负载提醒",p.Alarm,v=>{p.Alarm=v;Changed();})));
             Add(r,SettingRow("CPU 占用率",Slide(p.CpuLimit,1,100,1," %",v=>p.CpuLimit=v)));

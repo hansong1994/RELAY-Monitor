@@ -63,6 +63,9 @@ namespace Relay
         ITaskbarAppearanceService api;
         internal volatile string Status="";
         internal void Set(IntPtr taskbar,int amount,int radius,int color,bool force=false){
+            // The classic taskbar can also host XAML children (e.g. search).
+            // Never load or start the Windows 11 material service on Windows 10.
+            if(!PlatformSupport.IsWindows11)return;
             lock(gate){
                 if(stop)return;
                 if(target==taskbar&&transparency==amount&&blur==radius&&tone==color&&!force)return;
@@ -85,14 +88,26 @@ namespace Relay
             api=null;owns=false;connected=IntPtr.Zero;
         }
         static void Require(int hresult) { if(hresult<0)Marshal.ThrowExceptionForHR(hresult); }
-        bool Connect(IntPtr window){
-            if(window==IntPtr.Zero||window!=FindWindow("Shell_TrayWnd",null))return false;
+        internal static uint Tint(int transparency,int tone,bool lightTheme){
+            bool light=tone==1||(tone==0&&lightTheme);
+            int alpha=100-Math.Min(100,Math.Max(0,transparency));
+            return (uint)Math.Round(255*alpha/100.0)<<24 | (light?0x00f6f7f5u:0x0024201du);
+        }
+        internal static bool LightTheme(){
+            try{return Convert.ToInt32(Registry.GetValue(@"HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize","SystemUsesLightTheme",1))!=0;}
+            catch(Exception){return true;}
+        }
+        internal static bool OtherManager(){
             var processes=Process.GetProcessesByName("TranslucentTB");
             bool active=false;
             using(var me=Process.GetCurrentProcess()){
                 foreach(var pr in processes)using(pr){try{if(me.SessionId==pr.SessionId)active=true;}catch{}}
             }
-            if(active){Status="其他任务栏美化程序正在运行";return false;}
+            return active;
+        }
+        bool Connect(IntPtr window){
+            if(window==IntPtr.Zero||window!=FindWindow("Shell_TrayWnd",null))return false;
+            if(OtherManager()){Status="其他任务栏美化程序正在运行";return false;}
             Guid iid=typeof(ITaskbarAppearanceService).GUID;
             IntPtr raw;
             Require(AppearanceComponent()(window,ref iid,out raw));
@@ -121,8 +136,7 @@ namespace Relay
                         bool first=api==null;
                         if(first&&!Connect(window)){retry=15000;continue;}
                         lock(gate){if(stop)return;if(serial!=revision)continue;}
-                        bool light=color==1||(color==0&&Convert.ToInt32(Registry.GetValue(@"HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize","SystemUsesLightTheme",1))!=0);
-                        uint abgr=(uint)(Math.Round(255*(100-alpha)/100.0))<<24 | (light?0x00f6f7f5u:0x0024201du);
+                        uint abgr=Tint(alpha,color,color==0&&LightTheme());
                         if(radius==0)Require(api.SetTaskbarAppearance(window,1,abgr));
                         else Require(api.SetTaskbarBlur(window,abgr,radius/3f));
                         Require(api.SetTaskbarBorderVisibility(window,false));

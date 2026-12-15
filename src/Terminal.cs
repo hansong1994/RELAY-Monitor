@@ -278,6 +278,12 @@ namespace Relay {
                 // The backdrop samples through the compositor. Its strength is
                 // independent of the WPF illustration and menu opacity.
                 int amount=host.p.TerminalBlur;
+                if(PlatformSupport.IsWindows10){
+                    // Keep menu labels readable even with a fully transparent
+                    // illustration if Windows declines to composite the glass.
+                    Background=WidgetBlur.Apply(this,amount)&&!SystemParameters.HighContrast?Ghost:Dark;
+                    return;
+                }
                 Glass.Apply(this,0,0);
                 if(!WidgetBlur.Apply(this,amount)&&amount>0)
                     Glass.Apply(this,1,(int)Math.Round(32*BackdropOpacity(host.p)));

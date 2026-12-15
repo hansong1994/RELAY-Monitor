@@ -116,6 +116,8 @@ namespace Relay
             }),null,40));
             dial("透明度",p.WidgetTransparency,v=>p.WidgetTransparency=v);
             dial("磨砂程度",p.WidgetBlur,v=>p.WidgetBlur=v);
+            if(PlatformSupport.IsWindows10)
+                Add(tools,Pad(T(Win10FrostHint,12,Muted),0,0,0,5));
             dial("等高线强度",p.MapDensity,v=>p.MapDensity=v);
             Add(tools,Line());
             var gallery=ActionBtn("\uE91B","插画图库",()=>GalleryFor(12));

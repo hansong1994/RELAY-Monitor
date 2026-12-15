@@ -181,6 +181,8 @@ namespace Relay {
             AutomationProperties.SetName(blur.Children[0],"菜单磨砂程度");
             blur.ToolTip="向右拖动增强背景磨砂。设为 0% 关闭模糊，透明度保持不变。";
             Add(account,SettingRow("磨砂程度",blur,null,42));
+            if(PlatformSupport.IsWindows10)
+                Add(account,Pad(T(Win10FrostHint,12,Muted),0,0,0,5));
             Add(account,SettingRow("Windows 账户头像",Switch("显示 Windows 账户头像",p.TerminalPortrait,v=>{
                 p.TerminalPortrait=v;Changed();if(v)LoadAccount();
             }),"关闭后显示通用头像，独立于灵动岛。",55));

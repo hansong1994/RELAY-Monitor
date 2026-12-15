@@ -1,15 +1,15 @@
-# RELAY 2.15.2 安装程序
+# RELAY 2.16.0 安装程序
 
 这是独立的 C# / WPF 安装向导，支持 Windows x64 当前用户安装。构建和安装过程均无需下载文件，不依赖外部打包器。主程序首次配置可选测温功能时需要单独确认管理员授权和可能出现的驱动提示。
 
 ## 构建
 
-在允许执行项目脚本的 Windows 11 x64 环境中使用 PowerShell。需要系统自带的 .NET Framework 4.8、WPF、64 位 C# 编译器以及源码根目录中的 `Relay.ico` 和 `Endfield.svg`。在源码根目录执行下列命令。请先准备好与本版本一致的程序、中文说明、GPL 第 3 版许可和含完整上游材料的源码归档，所有输入和输出路径都用绝对路径。
+在允许执行项目脚本的 Windows 10 22H2 x64 或 Windows 11 x64 环境中使用 PowerShell。需要系统自带的 .NET Framework 4.8、WPF、64 位 C# 编译器以及源码根目录中的 `Relay.ico` 和 `Endfield.svg`。在源码根目录执行下列命令。请先准备好与本版本一致的程序、中文说明、GPL 第 3 版许可和含完整上游材料的源码归档，所有输入和输出路径都用绝对路径。
 
 ```powershell
 $root = (Get-Location).Path
 $release = Join-Path $root 'release'
-$setup = Join-Path $release 'Relay-Setup-2.15.2-x64.exe'
+$setup = Join-Path $release 'Relay-Setup-2.16.0-x64.exe'
 $inputs = @{
     AppPath = Join-Path $release 'Relay.exe'
     ReadmePath = Join-Path $root 'README.md'

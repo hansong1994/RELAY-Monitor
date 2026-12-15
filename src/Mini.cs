@@ -137,8 +137,12 @@ namespace Relay
             if (e.ClickCount > 1 && doubleClick != null) { doubleClick(); return; }
             if (e.LeftButton != MouseButtonState.Pressed || moving || closed) return;
             moving = true;
+            Glass.MoveWithOwner(extras, true);
             try { DragMove(); }
-            finally { moving = false; settings.WidgetX=Left;settings.WidgetY=Top;changed();FitLater(); }
+            finally {
+                Glass.MoveWithOwner(extras, false);
+                moving = false; settings.WidgetX=Left;settings.WidgetY=Top;changed();FitLater();
+            }
         }
 
         internal void ResetPosition(){
@@ -383,6 +387,15 @@ namespace Relay
 
         private void Paint()
         {
+            if(PlatformSupport.IsWindows10){
+                native=WidgetBlur.Apply(this,hasFrame?0:frost);
+                bool readable=native&&!SystemParameters.HighContrast;
+                paper.Opacity=readable?1-transparency/100d:1;
+                MaterialStatus=!readable?"兼容模式 · 实色":hasFrame?"实时画面折射":
+                    frost==0?"已关闭":"Windows 10 · 兼容玻璃";
+                ribbon.Opacity=.79;
+                return;
+            }
             if(hasFrame){
                 WidgetBlur.Apply(this,0);
                 if(!native)Glass.Apply(this,0,0);

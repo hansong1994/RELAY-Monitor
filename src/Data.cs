@@ -158,6 +158,7 @@ namespace Relay
         public bool Rank=true, BarOn=true, DoubleRow=true, HideFull=true, Top, TrayClose=true, ShowBanner=true, MiniOn=true;
         public int Position=0, Offset=0, Opacity=42, Style=6, Interval=1000, Range=60;
         public int GlassTransparency=76,GlassBlur=32,GlassTone=0, MapDensity=52, WidgetTransparency=58, WidgetBlur=96;
+        public bool? Win10TaskbarBlur;
         public int TaskbarContours=76, PanelContours=52, ContourDensity=60;
         public bool WidgetPin=false,WidgetArt=true;
         public double LogoHue=LogoColor.DefaultH, LogoSaturation=LogoColor.DefaultS, LogoBrightness=LogoColor.DefaultB;

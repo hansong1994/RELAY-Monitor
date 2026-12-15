@@ -9,8 +9,8 @@ using System.Windows.Threading;
 
 [assembly: AssemblyProduct("RELAY Monitor")]
 [assembly: AssemblyTitle("RELAY 界标 · 安装与卸载")]
-[assembly: AssemblyVersion("2.15.2.0")]
-[assembly: AssemblyFileVersion("2.15.2.0")]
+[assembly: AssemblyVersion(Relay.PlatformSupport.AssemblyVersion)]
+[assembly: AssemblyFileVersion(Relay.PlatformSupport.AssemblyVersion)]
 
 namespace RelaySetup
 {
@@ -41,6 +41,11 @@ namespace RelaySetup
                     if (old.Lines.Length == 0) { MessageBox.Show("此用户下没有可卸载的 RELAY。", "RELAY"); return; }
                     var window = new Wizard(true, false, false, old.Hash.ContainsKey("Relay-Source.zip"));
 #else
+                    if (Relay.PlatformSupport.FrameworkOutdated)
+                    {
+                        MessageBox.Show("当前 .NET Framework 版本过低。请安装微软 .NET Framework 4.8 或更高版本后重新运行安装程序。", "RELAY");
+                        return;
+                    }
                     var pkg = Payload.Read(Assembly.GetExecutingAssembly());
                     var window = new Wizard(false, old.Lines.Length > 0, old.Lines.Length == 0 || Shell.HasDesktop(),
                         pkg.Hash.ContainsKey("Relay-Source.zip"));
@@ -110,7 +115,7 @@ namespace RelaySetup
             top.Children.Add(name);
             var edition = Label("界标", 17, Brushes.White, true); edition.Margin = new Thickness(164, 0, 0, 0);
             top.Children.Add(edition);
-            var version = Label("WINDOWS  X64    /    " + Shell.Version, 13, Yellow, true);
+            var version = Label(Relay.PlatformSupport.SystemName.ToUpperInvariant() + "  X64    /    " + Shell.Version, 13, Yellow, true);
             version.FontFamily = Din; version.HorizontalAlignment = HorizontalAlignment.Right;
             version.Margin = new Thickness(0, 0, 28, 0); top.Children.Add(version);
             root.Children.Add(top);

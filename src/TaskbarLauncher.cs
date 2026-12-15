@@ -63,6 +63,9 @@ namespace Relay
             foreach (var slot in input) if (FitsStrip(slot)) room++;
             int margin = (int)Math.Ceiling(Math.Max(4 * dpi, .11 * tray.Height));
             int side = Math.Min((int)Math.Round(36 * dpi), tray.Height - 2 * margin);
+            // The classic "small buttons" band is only 30 DIP tall. Keep
+            // the same gutter and hit box as the rendered, scaled icon.
+            double minimumSide = PlatformSupport.IsWindows10 ? 20 : 24;
             bool free = position == 3, right = position == 2, byStart = position == 0 && start.HasValue;
             bool besideSearch = byStart && search.HasValue &&
                 search.Value.Right > start.Value.Right && search.Value.Left <= start.Value.Right + 8;
@@ -74,7 +77,7 @@ namespace Relay
             int target = (int)Math.Round(tray.Width * (Math.Max(0, Math.Min(inset, 10000)) / 10000d) - side * .5);
             int closest = int.MaxValue;
             Pixels placement = Pixels.Empty;
-            for (int n = 0; n < input.Count && show && side >= 24 * dpi; n++)
+            for (int n = 0; n < input.Count && show && side >= minimumSide * dpi; n++)
             {
                 int i = right ? input.Count - n - 1 : n;
                 var slot = input[i];

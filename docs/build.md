@@ -1,14 +1,13 @@
-# 从源码构建 RELAY 2.15.2
+# 从源码构建 RELAY 2.16.0
 
 [项目首页](../README.md) · [安装器说明](../src/Installer/README.md) · [程序使用指南](guide.md)
 
-在 Windows 11 x64 上使用 PowerShell。需要 .NET Framework 4.8 或更高版本、WPF、系统 64 位 C# 编译器和 Windows 元数据文件。仓库已包含本版本的素材、地名索引和编译依赖。下载完整源码后，常规构建无需联网。
+在 Windows 10 22H2 x64 或 Windows 11 x64 上使用 PowerShell。需要 .NET Framework 4.8 或更高版本、WPF、系统 64 位 C# 编译器和 Windows 元数据文件。仓库已包含本版本的素材、地名索引和编译依赖。下载完整源码后，常规构建无需联网。
 
 ## 构建主程序
 
 ```powershell
-git clone https://github.com/hansong1994/RELAY-Monitor.git
-Set-Location RELAY-Monitor
+# 在包含本版本 src 目录的仓库根目录运行
 New-Item -ItemType Directory -Force -Path .\build | Out-Null
 & .\src\Build.ps1 -OutFile (Join-Path $PWD 'build\Relay.exe')
 ```
@@ -16,6 +15,18 @@ New-Item -ItemType Directory -Force -Path .\build | Out-Null
 从仓库快照 ZIP 开始时，先解压并进入包含 `src` 的目录，直接执行后两行。若下载的是版本页的 `Relay-Source.zip`，解压后进入 `Relay-Source`，在该目录执行 `& .\Build.ps1` 即可。
 
 构建只生成文件，不安装驱动或测温服务。确保输出文件没有被运行中的 RELAY 占用。若改动程序集资源，请同步检查 [Build.ps1](../src/Build.ps1) 中的资源名、[头像清单](../src/Avatars/avatars.json)中的哈希和[测温组件的校验逻辑](../src/Service/BuildService.ps1)。
+
+## 检查系统兼容性
+
+在仓库根目录运行 `& .\src\Tests\Check.ps1`。它把测试程序、模拟配置和界面预览保存在独立临时目录。使用源码压缩包时在 `Relay-Source` 中运行 `& .\Tests\Check.ps1`。测试入口仅在指定 `-CompatibilityCheck` 的测试构建中启用。
+
+若在 Windows 11 上核对 Windows 10 的 WinRT 接口，可将 [Microsoft.Windows.SDK.Contracts 10.0.19041.2](https://www.nuget.org/packages/Microsoft.Windows.SDK.Contracts/10.0.19041.2) 解压到本地，将其 `ref\netstandard2.0` 目录传给 `-ContractDir`。
+
+```powershell
+& .\src\Tests\Check.ps1 -ContractDir '.\artifacts\win10-sdk\contracts\ref\netstandard2.0'
+```
+
+测试包含系统版本边界、磨砂档位、设置读写、任务栏布局和两套 WPF 界面。WinRT 引用检查和离屏渲染无法验证 Explorer、DWM、显卡驱动或真实硬件传感器。另见 [Windows 10 实机检查](windows10.md)。
 
 ## 生成安装包并做隔离测试
 
@@ -25,9 +36,9 @@ New-Item -ItemType Directory -Force -Path .\build | Out-Null
 & .\scripts\Build-Release.ps1 -Test
 ```
 
-脚本从 `HEAD:src` 归档并解压源码，再构建主程序、卸载器和安装器。每次输出位于独立的 `artifacts\2.15.2-提交号-时间\` 目录，包含主程序、`Relay-Source.zip`、安装包和 SHA-256 文本。省略 `-Test` 可以只构建。
+脚本从 `HEAD:src` 归档并解压源码，再构建主程序、卸载器和安装器。每次输出位于独立的 `artifacts\2.16.0-提交号-时间\` 目录，包含主程序、`Relay-Source.zip`、安装包和 SHA-256 文本。省略 `-Test` 可以只构建。
 
-`-Test` 会在隔离目录中校验载荷，验证覆盖更新、失败回滚、快捷方式、卸载保护和安装界面渲染。测试不启动安装入口，不在实际桌面创建快捷方式，也不测试真实机器的驱动兼容性。只对自己信任的安装包运行测试。
+`-Test` 会在隔离目录中运行系统兼容性测试、校验安装载荷，验证覆盖更新、失败回滚、快捷方式、卸载保护和安装界面渲染。测试不启动安装入口，不在实际桌面创建快捷方式，也不测试真实机器的驱动兼容性。只对自己信任的安装包运行测试。
 
 原始发布附件和本地重编译文件的 SHA-256 可能不同。发布页的校验值只用于核对该页的下载件。
 
@@ -35,7 +46,7 @@ New-Item -ItemType Directory -Force -Path .\build | Out-Null
 
 | 位置 | 内容 |
 | --- | --- |
-| [src](../src) | 2.15.2 发布源码。入口为 [Program.cs](../src/Program.cs)，设置导航见 [SettingsHub.cs](../src/SettingsHub.cs) |
+| [src](../src) | 2.16.0 兼容测试版源码。入口为 [Program.cs](../src/Program.cs)，设置导航见 [SettingsHub.cs](../src/SettingsHub.cs) |
 | [src/Installer](../src/Installer) | 安装、更新和卸载程序及隔离测试 |
 | [src/Service](../src/Service) | 可选硬件测温服务及其安装工具 |
 | [src/ThirdParty](../src/ThirdParty) | 第三方组件、地名数据、来源、许可及上游源码 |

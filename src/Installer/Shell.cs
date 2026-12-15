@@ -11,7 +11,7 @@ namespace RelaySetup
 {
     internal static class Shell
     {
-        internal const string Version = "2.15.2";
+        internal const string Version = Relay.PlatformSupport.Release;
         private const string Entry = @"Software\Microsoft\Windows\CurrentVersion\Uninstall\Relay.Monitor";
         private const string Startup = @"Software\Microsoft\Windows\CurrentVersion\Run";
         private const string Link = "RELAY 界标.lnk";

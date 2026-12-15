@@ -49,7 +49,10 @@ namespace Relay
             return Color.FromArgb((byte)Math.Round(Math.Max(0,Math.Min(1,opacity))*255),27,29,32);
         }
         internal void Set(Prefs p){
-            bool glass=p.IslandGlass&&p.Liquid;
+            // The island is a click-through layered window. Keep the lens and
+            // the fallback shading in WPF, separate from the Win32 accent path.
+            bool solid=PlatformSupport.IsWindows10&&SystemParameters.HighContrast;
+            bool glass=!solid&&p.IslandGlass&&p.Liquid;
             int blur=glass?p.IslandBlur:0;
             int radius=(int)Math.Ceiling(blur*.14);
             haze.Radius=radius;
@@ -75,14 +78,14 @@ namespace Relay
                 edge.Freeze();rim.BorderBrush=edge;
                 rim.BorderThickness=new Thickness(1.0);
             }else{
-                shade.Background=new SolidColorBrush(Color.FromArgb((byte)Math.Round(2.55*p.IslandOpacity),37,35,37));
+                shade.Background=new SolidColorBrush(Color.FromArgb(solid?(byte)255:(byte)Math.Round(2.55*p.IslandOpacity),37,35,37));
                 rim.BorderBrush=new SolidColorBrush(Color.FromArgb(38,255,255,255));
                 rim.BorderThickness=new Thickness(.75);
             }
             // A translucent etched line on the same ridges remains readable
             // under the tinted coating, including when the GPU effect is off.
             lines.Background=Contours.TaskbarTexture;
-            lines.Opacity=p.IslandContours*.0075;
+            lines.Opacity=solid?0:p.IslandContours*.0075;
         }
     }
 }

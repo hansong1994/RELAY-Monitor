@@ -19,7 +19,8 @@ using V=System.Windows.VerticalAlignment;
 
 [assembly:AssemblyTitle("RELAY 界标 · 系统性能监视器")]
 [assembly:AssemblyProduct("RELAY Monitor")]
-[assembly:AssemblyVersion("2.15.2.0")]
+[assembly:AssemblyVersion(Relay.PlatformSupport.AssemblyVersion)]
+[assembly:AssemblyFileVersion(Relay.PlatformSupport.AssemblyVersion)]
 
 namespace Relay
 {
@@ -332,11 +333,13 @@ namespace Relay
             if(!p.Save())Notify("配置保存失败，请检查本地目录权限");
         }
         internal void Changed(){saveTimer.Stop();if(!test)saveTimer.Start();}
+        // Keep the Windows 11 radius when the same profile is used on both systems.
+        int BarBlur { get { return PlatformSupport.IsWindows10 ? ((p.Win10TaskbarBlur ?? (p.GlassBlur>0)) ? 32 : 0) : p.GlassBlur; } }
         void ConfigureBar(){
             if(bar!=null){
                 SyncNativeLauncher();
                 bar.SetLauncher(p.LauncherOn&&nativeTerminal==null,ToggleLauncher,p.LauncherPosition,p.LauncherInset,LauncherMoved);
-                bar.SetLiquid(p.Liquid&&p.LiquidBar,p.Refraction,p.Edge,p.Dispersion,p.Highlight,p.LiveGlass,p.CenterPower,p.Relief*p.TaskbarContours/100);bar.Configure(p.BarOn,p.Position,p.Offset,p.DoubleRow,p.Opacity,p.Style,p.HideFull,p.GlassTransparency,p.GlassBlur,p.GlassTone,p.TaskbarContours);UpdateBar();}
+                bar.SetLiquid(p.Liquid&&p.LiquidBar,p.Refraction,p.Edge,p.Dispersion,p.Highlight,p.LiveGlass,p.CenterPower,p.Relief*p.TaskbarContours/100);bar.Configure(p.BarOn,p.Position,p.Offset,p.DoubleRow,p.Opacity,p.Style,p.HideFull,p.GlassTransparency,BarBlur,p.GlassTone,p.TaskbarContours);UpdateBar();}
         }
         List<KeyValuePair<string,string>> BarReadings(){
             return p.Bar.Select(k=>new KeyValuePair<string,string>(Metric.Index[k].Short,paused?"Ⅱ":Metric.Index[k].Text(current,true))).ToList();
@@ -472,7 +475,7 @@ namespace Relay
             var g=GridOf("a * a");g.Background=B("#52FFFFFF");
             Add(g,Pad(Row(Box(B("#29A171"),null,7,7),Pad(status,8)),24,0,25));
             Add(g,foot,1);foot.HorizontalAlignment=H.Center;
-            Add(g,Pad(Row(T("RLY  /  2.15.2",11,Muted,true,Mono),Pad(Stripes(35,8,Muted),10)),20,0,24),2);
+            Add(g,Pad(Row(T("RLY  /  "+PlatformSupport.Release,11,Muted,true,Mono),Pad(Stripes(35,8,Muted),10)),20,0,24),2);
             return g;
         }
         static readonly string[] Pages={"总览","资源详情","进程","桌面工具","任务栏","灵动岛","开始菜单","设置"};

@@ -30,7 +30,7 @@ foreach ($lib in @('System','System.Core','System.Xaml','System.Xml','Microsoft.
 foreach ($lib in @('WindowsBase','PresentationCore','PresentationFramework')) {
     $baseArgs += "/r:$framework\WPF\$lib.dll"
 }
-$code = @("$PSScriptRoot\Deploy.cs","$PSScriptRoot\Links.cs","$PSScriptRoot\Shell.cs","$PSScriptRoot\Wizard.cs")
+$code = @("$PSScriptRoot\..\PlatformSupport.cs","$PSScriptRoot\Deploy.cs","$PSScriptRoot\Links.cs","$PSScriptRoot\Shell.cs","$PSScriptRoot\Wizard.cs")
 try {
     # Stage inputs under fixed ASCII names. CSC uses commas in its resource syntax.
     foreach ($key in $payload.Keys) {

@@ -1,6 +1,8 @@
 # RELAY 界标
 
-**一款采用《明日方舟：终末地》美术风格的 Windows 11 性能监视器。** 可以只在任务栏留两行读数，也可以把性能小窗、天气、便笺和灵动岛放在桌面上。各工具独立开关，Windows 自带的开始菜单和 Win 键照常使用。
+**一款采用《明日方舟：终末地》美术风格的 Windows 性能监视器。** 可以只在任务栏留两行读数，也可以把性能小窗、天气、便笺和灵动岛放在桌面上。各工具独立开关，Windows 自带的开始菜单和 Win 键照常使用。
+
+> **2.16.0 兼容测试版** 面向 Windows 10 22H2 x64 和 Windows 11 x64，两套系统共用一个安装包。请参阅 [Windows 10 兼容说明](docs/windows10.md) 或[从当前源码构建](docs/build.md)。下方 2.15.2 下载链接和校验值仅适用于上一版。
 
 **[下载 2.15.2 安装包](https://github.com/hansong1994/RELAY-Monitor/releases/download/v2.15.2/Relay-Setup-2.15.2-x64.exe)**　·　[发布页与校验值](https://github.com/hansong1994/RELAY-Monitor/releases/tag/v2.15.2)　·　[使用指南](docs/guide.md)　·　[权限与联网](docs/privacy.md)　·　[从源码构建](docs/build.md)
 
@@ -12,14 +14,15 @@
 
 ## 第一次使用
 
-需要 **Windows 11 x64** 和 **.NET Framework 4.8 或更高版本**。安装程序按当前用户安装，支持离线运行安装向导。
+2.16.0 面向 **Windows 10 22H2 x64 和 Windows 11 x64**，2.15.2 面向 **Windows 11 x64**。两个版本都需要 **.NET Framework 4.8 或更高版本**。安装程序按当前用户安装，支持离线运行安装向导。
 
-1. 下载 `Relay-Setup-2.15.2-x64.exe`。安装包未签名，Windows 可能提示未知发布者。请先在下载目录打开 PowerShell，核对 SHA-256。校验不一致时请勿运行。
+1. 使用与所选版本对应的 x64 安装包。安装包未签名，Windows 可能提示未知发布者。请先在下载目录打开 PowerShell，核对 SHA-256。校验不一致时请勿运行。
 2. 打开安装包，点击「立即安装」。升级前先右键托盘图标，选择「退出 RELAY」。
 3. 双击桌面小窗，或单击托盘图标打开总览。点「工具设置」选择要保留的工具，再点卡片进入详情。
 4. 需要温度读数时，在「设置 → 测温与显卡」开启后台测温。首次配置需要管理员授权，可能提示安装 PawnIO 驱动。没有传感器读数时显示 `NA`。
 
 ```powershell
+# 以 2.15.2 为例，2.16.0 请使用随包提供的同版本校验文件
 Get-FileHash -Algorithm SHA256 .\Relay-Setup-2.15.2-x64.exe
 ```
 
