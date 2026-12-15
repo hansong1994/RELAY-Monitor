@@ -243,6 +243,111 @@ namespace Relay
             frame.Clip = null;
         }
 
+        const string FirstNote = "周五 19:30 和朋友联机", SecondNote = "明日行程\r\n09:30  图书馆还书\r\n12:00  午饭，记得带伞\r\n15:00  取快递\r\n18:30  散步\r\n出门记得带耳机和充电器";
+
+        void CheckNoteEditor()
+        {
+            var owner = new Mini(delegate {}, delegate {}, delegate {}, delegate {}, p, history, artwork, Changed, logoInk);
+            var editor = owner.NoteEditorForTest();
+            try
+            {
+                var frame = (FrameworkElement)editor.Content;
+                var size = new Size(editor.Width, editor.Height);
+                frame.Measure(size);
+                frame.Arrange(new Rect(size));
+                frame.UpdateLayout();
+                var entry = DescendantsOf<TextBox>(frame).Single(x => AutomationProperties.GetName(x) == "便笺内容");
+                var picker = DescendantsOf<ComboBox>(frame).Single(x => AutomationProperties.GetName(x) == "选择便笺");
+                Action<string> click = name => DescendantsOf<Button>(frame).Single(x => AutomationProperties.GetName(x) == name)
+                    .RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                CompatibilityTests.Require(!editor.IsVisible && !owner.IsVisible && entry.Text == "", "unshown note editor");
+                entry.Text = "周五联机";
+                click("新增便笺");
+                CompatibilityTests.Require(entry.Text == "" && p.Notes.Count == 2 && picker.SelectedIndex == 1, "create note");
+                entry.Text = SecondNote;
+                click("上一条便笺");
+                CompatibilityTests.Require(entry.Text == "周五联机" && p.NoteIndex == 0 && !entry.CanUndo,
+                    "previous note in editor with separate undo history");
+                entry.Text = FirstNote;
+                click("下一条便笺");
+                CompatibilityTests.Require(entry.Text == SecondNote && picker.SelectedIndex == 1, "next note in editor");
+                picker.SelectedIndex = 0;
+                CompatibilityTests.Require(entry.Text == FirstNote && p.CurrentNote == FirstNote &&
+                    p.Notes.SequenceEqual(new[] { FirstNote, SecondNote }), "pick an edited note without losing changes");
+                frame.Measure(size);
+                frame.Arrange(new Rect(size));
+                frame.UpdateLayout();
+                SavePreview(frame, size, "note-editor", 2);
+                click("新增便笺");
+                entry.Text = "删除确认测试";
+                owner.NoteDeletionForTest(false);
+                CompatibilityTests.Require(p.Notes.Count == 3 && entry.Text == "删除确认测试", "cancel note deletion");
+                owner.NoteDeletionForTest(true);
+                CompatibilityTests.Require(p.Notes.Count == 2 && entry.Text == SecondNote && picker.SelectedIndex == 1,
+                    "confirmed deletion restores previous entry");
+                picker.SelectedIndex = 0;
+            }
+            finally { editor.Close(); owner.Close(); }
+        }
+
+        void CheckExtraTiles(Size viewport)
+        {
+            p.MiniCompact = p.WidgetArt = true;
+            p.MiniItems = Prefs.Defaults(true);
+            var tiles = new Mini.ExtraTiles(p, null);
+            for (int mask = 0; mask < 16; mask++)
+            {
+                p.MiniClock = (mask & 1) != 0;
+                p.MiniDate = (mask & 2) != 0;
+                p.MiniWeather = (mask & 4) != 0;
+                p.MiniNote = (mask & 8) != 0;
+                tiles.Configure(MiniPaper());
+                int h = Mini.ExtraTiles.BlockHeight(p);
+                tiles.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
+                CompatibilityTests.Require((h > 0) == (mask != 0) && tiles.DesiredSize.Height == h &&
+                    (tiles.Visibility == Visibility.Visible) == (mask != 0), "tile visibility and height " + mask);
+                if (mask == 0) continue;
+                var size = new Size(Mini.ExtraTiles.TileWidth, h);
+                tiles.Arrange(new Rect(size));
+                tiles.UpdateLayout();
+                CompatibilityTests.Require(tiles.DesiredSize.Width == size.Width && tiles.RenderSize == size,
+                    "tile dimensions " + mask);
+            }
+
+            CheckNoteEditor();
+            var full = new Size(Mini.ExtraTiles.TileWidth, Mini.ExtraTiles.BlockHeight(p));
+            tiles.Clip = new RectangleGeometry(new Rect(full), 14, 14);
+            string city = Weather.City, report = Weather.ShortText, tip = Weather.Tooltip;
+            try
+            {
+                // Only inject display strings. Never start location or weather requests.
+                Action<string,string,string> capture = (name, place, summary) => {
+                    Weather.City = place;
+                    Weather.ShortText = summary;
+                    Weather.Tooltip = place.Length == 0 ? "" : place + "  " + summary + "\n示例天气";
+                    tiles.Refresh();
+                    tiles.Measure(full);
+                    tiles.Arrange(new Rect(full));
+                    tiles.UpdateLayout();
+                    var text = DescendantsOf<TextBlock>(tiles).Select(x => x.Text).ToList();
+                    CompatibilityTests.Require(text.Contains(FirstNote) == (p.CurrentNote == FirstNote) &&
+                        text.Contains(SecondNote) == (p.CurrentNote == SecondNote), "card follows note selection " + name);
+                    SavePreview(tiles, full, "cards-" + name, 2);
+                };
+                capture("sunny", "武陵", "晴 23°C");
+                PageCheck(12, viewport, "-cards");
+                p.MoveNote(1);
+                capture("cloudy", "四号谷地", "多云 16°C");
+                capture("long-city", "四号谷地联合工业园区北部气象观测站", "晴间多云 -12°C");
+                capture("rain", "武陵", "雷雨 18°C");
+                capture("no-weather", "", "");
+                p.DeleteNote();
+                p.DeleteNote();
+                capture("no-notes", "武陵", "晴 23°C");
+            }
+            finally { Weather.City = city; Weather.ShortText = report; Weather.Tooltip = tip; }
+        }
+
         internal void CheckSettings()
         {
             catalog = new List<StartApp>();
@@ -269,12 +374,16 @@ namespace Relay
             var viewport = PlatformSupport.IsWindows10 ? new Size(895,645) : size;
             CheckPeripheralSettings(viewport);
             CheckCompactMini(viewport);
-            Console.WriteLine("PASS   build {0}: 12 WPF pages, both MINI layouts, battery routing and settings round trip", PlatformSupport.Build);
+            CheckExtraTiles(viewport);
+            Console.WriteLine("PASS   build {0}: 12 WPF pages, both MINI layouts, battery routing, 16 tile layouts, notes and settings round trip", PlatformSupport.Build);
         }
     }
 
     internal sealed partial class Mini
     {
+        internal Window NoteEditorForTest() { return BuildNoteEditor(); }
+        internal void NoteDeletionForTest(bool accept) { ConfirmNoteDeletion(i=>accept); }
+
         internal void CheckCompactRows(int expected)
         {
             CompatibilityTests.Require(pages == 1 && page == 0 && !timer.IsEnabled &&
@@ -372,6 +481,46 @@ namespace Relay
             Console.WriteLine("PASS   classic taskbar geometry, overflow, missing UIA, blur, tint and opacity");
         }
 
+        static void CheckNotes()
+        {
+            // Prefs.Folder points into the private compatibility test directory.
+            // Use actual old JSON so the new serializer cannot supply Notes.
+            File.WriteAllText(Prefs.FilePath, @"{""Revision"":6,""NoteText"":""下班后取快递\n记得带伞""}");
+            var notes = Prefs.Load();
+            const string first = "下班后取快递\n记得带伞", second = "周六上午修好键盘";
+            Require(notes.Notes.SequenceEqual(new[] { first }) && notes.NoteIndex == 0 &&
+                notes.CurrentNote == first, "legacy NoteText migration");
+            notes.AddNote();
+            Require(notes.CurrentNote == "" && notes.NoteIndex == 1, "append a blank note");
+            notes.CurrentNote = second;
+            Require(notes.Save(), "save two notes");
+            notes = Prefs.Load();
+            Require(notes.Notes.SequenceEqual(new[] { first, second }) && notes.NoteIndex == 1 &&
+                notes.CurrentNote == second, "Chinese notes and selection persist");
+            notes.MoveNote(1);
+            Require(notes.CurrentNote == first, "next note wraps");
+            notes.MoveNote(-1);
+            Require(notes.CurrentNote == second, "previous note wraps");
+            notes.DeleteNote();
+            Require(notes.CurrentNote == first && notes.NoteIndex == 0, "delete last and select neighbour");
+            notes.DeleteNote();
+            Require(notes.Save(), "save after deleting all notes");
+            notes = Prefs.Load();
+            Require(notes.Notes.Count == 0 && notes.NoteIndex == 0 && notes.CurrentNote == "" &&
+                !File.ReadAllText(Prefs.FilePath).Contains("\"NoteText\""),
+                "deleted legacy note stays deleted on reload");
+            File.WriteAllText(Prefs.FilePath, @"{""Notes"":[],""NoteText"":""已删除""}");
+            Require(Prefs.Load().Notes.Count == 0, "an explicit empty list wins over legacy text");
+            foreach (int index in new[] { -1, 99 })
+            {
+                File.WriteAllText(Prefs.FilePath, @"{""Notes"":[""甲"",""乙""],""NoteIndex"":" +
+                    index.ToString(System.Globalization.CultureInfo.InvariantCulture) + "}");
+                notes = Prefs.Load();
+                Require(notes.NoteIndex == (index < 0 ? 0 : 1) && notes.CurrentNote == (index < 0 ? "甲" : "乙"),
+                    "clamp out-of-range note selection");
+            }
+        }
+
         static void CheckReports()
         {
             int percent; bool? charging;
@@ -430,6 +579,7 @@ namespace Relay
                     PlatformSupport.SimulatedBuild = build;
                     Prefs.Folder = Path.Combine(Environment.CurrentDirectory, "profile-" + build);
                     Directory.CreateDirectory(Prefs.Folder);
+                    CheckNotes();
                     var old=new Prefs{Revision=5,IslandItems=new List<string>{"ram","cpu"}};
                     Require(old.Save(),"legacy profile created");
                     var imported=Prefs.Load();

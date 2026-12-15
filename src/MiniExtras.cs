@@ -17,7 +17,7 @@ namespace Relay
         internal Window NoteWindow { get { return noteWindow; } }
 
         // Keep the existing MINI HWND and its refraction crop exactly the same
-        // size. All four extra tools share one non-activating glass surface.
+        // size. The weather clock and notes share one non-activating surface.
         internal void SyncExtras()
         {
             bool visible = !closed && IsLoaded && IsVisible && WindowState != WindowState.Minimized;

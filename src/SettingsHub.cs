@@ -228,7 +228,7 @@ namespace Relay
             index.Add(new SettingEntry("灵动岛   /   网易云音乐","同步歌词、翻译与进度校准","\uE8D6","网易云音乐 同步歌词 播放 音乐 进度 原文 译文 歌词翻译 LRC",()=>Navigate(18)));
             index.Add(new SettingEntry("外设电量","按设备选择桌面小窗、任务栏与灵动岛的电量显示","\uE83F","蓝牙 耳机 鼠标 键盘 数位板 充电 ROG Wacom 电池 电量 桌面工具 任务栏 灵动岛",()=>OpenPeripherals(5)));
             index.Add(new SettingEntry("天气设置","自动定位、手动选城、桌面工具和灵动岛共用","\uE753","天气 城市 定位 日期 时间 气温 桌面工具 灵动岛 weather",()=>OpenWeatherSettings(5)));
-            index.Add(new SettingEntry("桌面工具   /   日常工具","日期、时间、天气和便笺","\uE70B","便笺 便签 记事 时钟 日历 时间 日期 天气",()=>Navigate(12)));
+            index.Add(new SettingEntry("桌面工具   /   日常工具","天气时钟和多条便笺","\uE70B","便笺 便签 记事 新增 删除 切换条目 时钟 日历 时间 日期 天气卡片",()=>Navigate(12)));
             index.AddRange(shared);
             Action filter=delegate{
                 string phrase=query.Text.Trim().ToLowerInvariant();

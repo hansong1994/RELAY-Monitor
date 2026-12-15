@@ -145,7 +145,33 @@ namespace Relay
     {
         public List<string> Panel = Defaults(false), Bar = Defaults(true), MiniItems=new List<string>("cpu cpuTemp gpu gpuTemp ram vram down up".Split(' '));
         public bool MiniDate=true,MiniClock=true,MiniWeather=true,MiniNote=true;
-        public string NoteText="";
+        public List<string> Notes=new List<string>();
+        public int NoteIndex;
+
+        // Only the list and selection are persisted, without a duplicate draft.
+        internal string CurrentNote {
+            get {return Notes.Count==0?"":Notes[NoteIndex];}
+            set {
+                if(Notes.Count==0){
+                    if(string.IsNullOrEmpty(value))return;
+                    AddNote();
+                }
+                Notes[NoteIndex]=value??"";
+            }
+        }
+        internal void AddNote(){
+            Notes.Add("");
+            NoteIndex=Notes.Count-1;
+        }
+        internal void MoveNote(int delta){
+            if(Notes.Count==0){NoteIndex=0;return;}
+            int next=(int)(((long)NoteIndex+delta)%Notes.Count);
+            NoteIndex=next<0?next+Notes.Count:next;
+        }
+        internal void DeleteNote(){
+            if(Notes.Count!=0)Notes.RemoveAt(NoteIndex);
+            NoteIndex=Clamp(NoteIndex,0,Math.Max(0,Notes.Count-1));
+        }
         public int WeatherMode;
         public string WeatherCity="";
         public double WeatherLat,WeatherLon;
@@ -204,10 +230,34 @@ namespace Relay
         }
         internal static string Folder=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"RelayMonitor");
         internal static string FilePath { get { return Path.Combine(Folder,"layout.json"); } }
+        // Multiple 4K notes can exceed JavaScriptSerializer's default size.
+        static JavaScriptSerializer LayoutSerializer(){
+            return new JavaScriptSerializer{MaxJsonLength=16*1024*1024};
+        }
+        static Prefs ReadLayout(string json){
+            var serializer=LayoutSerializer();
+            var fields=(IDictionary<string,object>)serializer.DeserializeObject(json);
+            object notes,legacy,index;
+            // An explicit empty list means the last note was deleted. Never
+            // import old text over it or write a second copy back to disk.
+            if(!fields.TryGetValue("Notes",out notes)||notes==null){
+                string text=fields.TryGetValue("NoteText",out legacy)?legacy as string:null;
+                fields["Notes"]=string.IsNullOrWhiteSpace(text)?new string[0]:new[]{text};
+            }
+            // A missing or corrupt cursor must not discard the entire profile.
+            int selected=0;
+            if(fields.TryGetValue("NoteIndex",out index))
+                int.TryParse(Convert.ToString(index,CultureInfo.InvariantCulture),out selected);
+            fields.Remove("NoteIndex");
+            var p=serializer.ConvertToType<Prefs>(fields);
+            for(int i=0;i<p.Notes.Count;i++)if(p.Notes[i]==null)p.Notes[i]="";
+            p.NoteIndex=Clamp(selected,0,Math.Max(0,p.Notes.Count-1));
+            return p;
+        }
         internal static Prefs Load(){
             try{
                 string json=File.ReadAllText(FilePath);
-                var p=new JavaScriptSerializer().Deserialize<Prefs>(json);
+                var p=ReadLayout(json);
                 if(json.IndexOf("\"Revision\"",StringComparison.Ordinal)<0){
                     p.MiniOn=true;p.Style=6;p.Revision=2;
                     if(p.Bar.SequenceEqual("cpu ram gpu gpuTemp down up".Split(' ')))
@@ -215,7 +265,6 @@ namespace Relay
                     else if(!p.Bar.Contains("cpuTemp"))p.Bar.Insert(p.Bar.IndexOf("cpu")+1,"cpuTemp");
                     if(p.MiniItems.Contains("cpu")&&!p.MiniItems.Contains("cpuTemp"))p.MiniItems.Insert(p.MiniItems.IndexOf("cpu")+1,"cpuTemp");
                 }
-                p.NoteText=p.NoteText??"";
                 p.WeatherCity=p.WeatherCity??"";
                 if(p.WeatherMode<0||p.WeatherMode>3||p.WeatherMode==3&&(string.IsNullOrWhiteSpace(p.WeatherCity)||
                     !(Math.Abs(p.WeatherLat)<=90&&Math.Abs(p.WeatherLon)<=180)))p.WeatherMode=0;
@@ -301,7 +350,7 @@ namespace Relay
             try{
                 Directory.CreateDirectory(Folder);
                 string tmp=FilePath+".new";
-                File.WriteAllText(tmp,new JavaScriptSerializer().Serialize(this),new UTF8Encoding(false));
+                File.WriteAllText(tmp,LayoutSerializer().Serialize(this),new UTF8Encoding(false));
                 if(File.Exists(FilePath)) File.Replace(tmp,FilePath,null); else File.Move(tmp,FilePath);
                 return true;
             }catch{return false;}

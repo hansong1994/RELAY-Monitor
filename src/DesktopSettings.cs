@@ -131,7 +131,7 @@ namespace Relay
             extra("天气",p.MiniWeather,v=>p.MiniWeather=v,4);
             extra("便笺",p.MiniNote,v=>p.MiniNote=v,6);
             Add(widgets,toggles);
-            var memoHint=T("点击桌面便笺即可编辑，内容自动保存到本机。",12,Muted);
+            var memoHint=T("时间、日期和天气合并显示。便笺按 ＋ 新建，用左右箭头切换，点击正文编辑。",12,Muted);
             memoHint.TextWrapping=TextWrapping.Wrap;
             Add(widgets,Pad(memoHint,0,6,0,2));
             Add(left,Pad(PanelOf(widgets,false,15),0,12));
