@@ -65,6 +65,7 @@ namespace Relay
         internal static List<Space> ReadButtons(IntPtr list, Pixels rect, double scale)
         {
             var occupied = new List<Space>();
+            bool hasButton = false;
             var root = AutomationElement.FromHandle(list);
             var cache = new CacheRequest();
             cache.Add(AutomationElement.ControlTypeProperty);
@@ -80,10 +81,17 @@ namespace Relay
                         type == ControlType.Window || type == ControlType.List) continue;
                     var box = item.BoundingRectangle;
                     if (box.IsEmpty || box.Width < 2 || box.Height < 4 ||
-                        box.Bottom <= rect.Top || box.Top >= rect.Bottom) continue;
+                        box.Bottom <= rect.Top || box.Top >= rect.Bottom ||
+                        box.Right <= rect.Left || box.Left >= rect.Right) continue;
+                    if (type == ControlType.Button || type == ControlType.ListItem || type == ControlType.MenuItem ||
+                        type == ControlType.SplitButton || type == ControlType.TabItem || type == ControlType.CheckBox)
+                        hasButton = true;
                     occupied.Add(new Space((box.Left - rect.Left) / scale, (box.Right - rect.Left) / scale));
                 }
             }
+            // A partial MSAA/UIA tree containing only labels or a scroll bar
+            // does not establish that the rest of the band is free.
+            if (!hasButton) occupied.Clear();
             return occupied;
         }
 
