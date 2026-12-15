@@ -1,4 +1,4 @@
-# 从源码构建 RELAY 2.16.0
+# 从源码构建 RELAY 2.16.0 · Win10 兼容测试版
 
 [项目首页](../README.md) · [安装器说明](../src/Installer/README.md) · [程序使用指南](guide.md)
 
@@ -7,12 +7,13 @@
 ## 构建主程序
 
 ```powershell
-# 在包含本版本 src 目录的仓库根目录运行
+git clone --branch v2.16.0 --depth 1 https://github.com/hansong1994/RELAY-Monitor.git
+Set-Location RELAY-Monitor
 New-Item -ItemType Directory -Force -Path .\build | Out-Null
 & .\src\Build.ps1 -OutFile (Join-Path $PWD 'build\Relay.exe')
 ```
 
-从仓库快照 ZIP 开始时，先解压并进入包含 `src` 的目录，直接执行后两行。若下载的是版本页的 `Relay-Source.zip`，解压后进入 `Relay-Source`，在该目录执行 `& .\Build.ps1` 即可。
+从仓库快照 ZIP 开始时，先解压并进入包含 `src` 的目录，直接执行后两行。若下载的是发布页的 [Relay-Source-2.16.0.zip](https://github.com/hansong1994/RELAY-Monitor/releases/download/v2.16.0/Relay-Source-2.16.0.zip) 或使用安装目录中的 `Relay-Source.zip`，解压后进入 `Relay-Source`，在该目录执行 `& .\Build.ps1` 即可。
 
 构建只生成文件，不安装驱动或测温服务。确保输出文件没有被运行中的 RELAY 占用。若改动程序集资源，请同步检查 [Build.ps1](../src/Build.ps1) 中的资源名、[头像清单](../src/Avatars/avatars.json)中的哈希和[测温组件的校验逻辑](../src/Service/BuildService.ps1)。
 

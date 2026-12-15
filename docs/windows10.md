@@ -1,4 +1,6 @@
-# RELAY 界标 2.16.0 · Windows 10 兼容测试版
+# RELAY 界标 2.16.0 · Win10 兼容测试版
+
+[下载安装包](https://github.com/hansong1994/RELAY-Monitor/releases/download/v2.16.0/Relay-Setup-2.16.0-x64.exe) · [SHA-256 校验文件](https://github.com/hansong1994/RELAY-Monitor/releases/download/v2.16.0/Relay-Setup-2.16.0-x64.exe.sha256.txt) · [预发布页](https://github.com/hansong1994/RELAY-Monitor/releases/tag/v2.16.0) · [完整使用指南](https://github.com/hansong1994/RELAY-Monitor/blob/v2.16.0/docs/guide.md)
 
 同一个 `Relay-Setup-2.16.0-x64.exe` 适用于 Windows 10 22H2 x64 和 Windows 11 x64。安装向导显示检测到的 Windows 版本，程序自动选择界面效果。Windows 10 实机上的任务栏、玻璃合成与传感器仍待验证。暂未提供 32 位或 ARM64 原生版本。
 
@@ -22,6 +24,8 @@ Windows 10 22H2 [自带 .NET Framework 4.8](https://learn.microsoft.com/en-us/do
 
 「任务栏 → 整条任务栏 → 系统原样」可撤销任务栏美化，保留性能数据条。Win10 的模糊开关与 Win11 的模糊半径分别保存。两者的预览都用插画示意，桌面实际效果取决于系统和显卡。
 
+[查看任务栏设置预览](https://github.com/hansong1994/RELAY-Monitor/blob/v2.16.0/docs/images/taskbar-win10.png)。该界面由 Windows 11 上的 Win10 模拟分支生成，供查找设置时参考。
+
 ## 实机检查与故障处理
 
 - **任务栏**。先用主屏底部的横向任务栏。打开或关闭应用，检查数据条能否避开搜索框、应用组与通知区。没有足够空间，或无法确认图标位置时，数据条和悬浮入口可能隐藏。尝试减少指标、收起搜索框或切换「开始菜单 → 按钮位置 → 系统图标」。系统图标可在应用间拖动，固定和排序由 Windows 管理。
@@ -29,4 +33,4 @@ Windows 10 22H2 [自带 .NET Framework 4.8](https://learn.microsoft.com/en-us/do
 - **远程桌面**。实时画面折射默认关闭。远程会话或采样不可用时可能回退到兼容材质。若只看到托盘图标，右键选择「恢复界面显示」，也可从安装目录执行 `.\Relay.exe --restore-display`。
 - **退出与更新**。切换到「系统原样」或退出 RELAY 后，确认任务栏恢复。再次启动，确认各工具开关、插画、头像和磨砂设置仍在。
 
-若遇到问题，反馈 Windows 版本、显示缩放、任务栏位置、是否使用小按钮或第三方任务栏工具，以及出现问题的步骤即可。截图前请遮挡便笺和账户信息。
+若遇到问题，可在 [GitHub Issues](https://github.com/hansong1994/RELAY-Monitor/issues/new) 反馈 Windows 版本、显示缩放、任务栏位置、是否使用小按钮或第三方任务栏工具，以及出现问题的步骤即可。截图前请遮挡便笺和账户信息。

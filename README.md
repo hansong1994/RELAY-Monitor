@@ -2,35 +2,56 @@
 
 **一款采用《明日方舟：终末地》美术风格的 Windows 性能监视器。** 可以只在任务栏留两行读数，也可以把性能小窗、天气、便笺和灵动岛放在桌面上。各工具独立开关，Windows 自带的开始菜单和 Win 键照常使用。
 
-> **2.16.0 兼容测试版** 面向 Windows 10 22H2 x64 和 Windows 11 x64，两套系统共用一个安装包。请参阅 [Windows 10 兼容说明](docs/windows10.md) 或[从当前源码构建](docs/build.md)。下方 2.15.2 下载链接和校验值仅适用于上一版。
+## 选择下载版本
 
-**[下载 2.15.2 安装包](https://github.com/hansong1994/RELAY-Monitor/releases/download/v2.15.2/Relay-Setup-2.15.2-x64.exe)**　·　[发布页与校验值](https://github.com/hansong1994/RELAY-Monitor/releases/tag/v2.15.2)　·　[使用指南](docs/guide.md)　·　[权限与联网](docs/privacy.md)　·　[从源码构建](docs/build.md)
+| 版本 | 适用系统 | 安装包 | 说明与校验 |
+| --- | --- | --- | --- |
+| **2.16.0 · Win10 兼容测试版** | Windows 10 22H2 x64、Windows 11 x64 | [下载测试版 EXE](https://github.com/hansong1994/RELAY-Monitor/releases/download/v2.16.0/Relay-Setup-2.16.0-x64.exe) | [预发布页](https://github.com/hansong1994/RELAY-Monitor/releases/tag/v2.16.0) · [兼容说明](docs/windows10.md) |
+| **2.15.2 · 正式版** | Windows 11 x64 | [下载正式版 EXE](https://github.com/hansong1994/RELAY-Monitor/releases/download/v2.15.2/Relay-Setup-2.15.2-x64.exe) | [正式发布页](https://github.com/hansong1994/RELAY-Monitor/releases/tag/v2.15.2) · [正式版指南](https://github.com/hansong1994/RELAY-Monitor/blob/v2.15.2/docs/guide.md) |
+
+Windows 10 用户请选 **2.16.0**。软件会自动启用经典任务栏和兼容磨砂效果。此版本已通过接口编译及模拟测试，Windows 10 实机显示与测温仍待验证。Windows 11 用户如希望使用正式版，请选 **2.15.2**。
+
+[使用指南](docs/guide.md) · [权限与联网](docs/privacy.md) · [从源码构建](docs/build.md)
 
 [![RELAY 界标性能总览与灵动岛，点击下载 2 分 53 秒无声演示](docs/images/cover.png)](https://github.com/hansong1994/RELAY-Monitor/releases/download/v2.15.2/RELAY-2.15.2-Silent-1080p.mp4)
 
 [下载 1080p 无声演示](https://github.com/hansong1994/RELAY-Monitor/releases/download/v2.15.2/RELAY-2.15.2-Silent-1080p.mp4)　·　[独立中文字幕](https://github.com/hansong1994/RELAY-Monitor/releases/download/v2.15.2/RELAY-2.15.2-Silent.zh-CN.srt)
 
-视频时长 2 分 53 秒，画面已含字幕。小工具从 **00:09** 开始，插画与头像从 **01:16** 开始，独立开始菜单从 **02:16** 开始。截图与视频中的读数均为演示数据。
+视频使用 2.15.2 录制，时长 2 分 53 秒，画面已含字幕。小工具从 **00:09** 开始，插画与头像从 **01:16** 开始，独立开始菜单从 **02:16** 开始。截图与视频中的读数均为演示数据。
 
 ## 第一次使用
 
-2.16.0 面向 **Windows 10 22H2 x64 和 Windows 11 x64**，2.15.2 面向 **Windows 11 x64**。两个版本都需要 **.NET Framework 4.8 或更高版本**。安装程序按当前用户安装，支持离线运行安装向导。
+两个版本都需 **.NET Framework 4.8 或更高版本**，支持离线安装到当前用户。[Windows 10 22H2 已预装 4.8](https://learn.microsoft.com/en-us/dotnet/framework/get-started/system-requirements)。无需单独安装 TranslucentTB 或 LibreHardwareMonitor。
 
 1. 使用与所选版本对应的 x64 安装包。安装包未签名，Windows 可能提示未知发布者。请先在下载目录打开 PowerShell，核对 SHA-256。校验不一致时请勿运行。
 2. 打开安装包，点击「立即安装」。升级前先右键托盘图标，选择「退出 RELAY」。
 3. 双击桌面小窗，或单击托盘图标打开总览。点「工具设置」选择要保留的工具，再点卡片进入详情。
 4. 需要温度读数时，在「设置 → 测温与显卡」开启后台测温。首次配置需要管理员授权，可能提示安装 PawnIO 驱动。没有传感器读数时显示 `NA`。
 
+<details>
+<summary>查看安装包 SHA-256 校验值和命令</summary>
+
+**2.16.0 · Win10 兼容测试版**　[下载校验文件](https://github.com/hansong1994/RELAY-Monitor/releases/download/v2.16.0/Relay-Setup-2.16.0-x64.exe.sha256.txt)
+
 ```powershell
-# 以 2.15.2 为例，2.16.0 请使用随包提供的同版本校验文件
-Get-FileHash -Algorithm SHA256 .\Relay-Setup-2.15.2-x64.exe
+Get-FileHash -Algorithm SHA256 .\Relay-Setup-2.16.0-x64.exe
 ```
 
-**2.15.2 安装包 SHA-256**
+```text
+A91D00A5E8B6CC1BE6B5A955DB958460C2B5DBFFDD50B8E10BFDE4E3F62B5022
+```
+
+**2.15.2 · 正式版**　[下载校验文件](https://github.com/hansong1994/RELAY-Monitor/releases/download/v2.15.2/Relay-Setup-2.15.2-x64.exe.sha256.txt)
+
+```powershell
+Get-FileHash -Algorithm SHA256 .\Relay-Setup-2.15.2-x64.exe
+```
 
 ```text
 F29F7255A79F10AAA1E1BF9D87F871ECC7B0F363565559A1A24CEF28E35A39E7
 ```
+
+</details>
 
 > **只有托盘图标，看不到窗口？** 右键托盘图标，选「恢复界面显示」。程序会停用实时画面折射，并重新显示主面板、桌面小窗和任务栏数据条。
 
@@ -69,6 +90,7 @@ F29F7255A79F10AAA1E1BF9D87F871ECC7B0F363565559A1A24CEF28E35A39E7
 - [安装、使用、升级和常见问题](docs/guide.md)
 - [联网服务、本地数据和权限](docs/privacy.md)
 - [构建主程序、打包和隔离验证](docs/build.md)
+- [2.16.0 Win10 兼容测试版发布说明](docs/releases/v2.16.0.md) · [任务栏与磨砂差异](docs/windows10.md)
 - [2.15.2 发布说明](docs/releases/v2.15.2.md) · [随安装包附带的完整说明](src/README.md)
 - [提交问题](https://github.com/hansong1994/RELAY-Monitor/issues/new) 时，请附上 Windows 版本、RELAY 版本、操作步骤和预期结果。截图前请遮挡账户、便笺、城市等个人信息。
 

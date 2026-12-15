@@ -1,4 +1,4 @@
-# RELAY 界标 2.16.0 使用指南
+# RELAY 界标 2.16.0 · Win10 兼容测试版使用指南
 
 [返回项目首页](../README.md) · [Windows 10 兼容说明](windows10.md) · [联网和本地数据](privacy.md)
 
@@ -8,9 +8,9 @@ RELAY 是一款采用《明日方舟：终末地》美术风格的非官方 Wind
 
 ## 安装与首次启动
 
-本兼容测试版面向 Windows 10 22H2 x64 与 Windows 11 x64，需 .NET Framework 4.8 或更高版本。安装包支持离线安装。
+本兼容测试版面向 Windows 10 22H2 x64 与 Windows 11 x64，需 .NET Framework 4.8 或更高版本。安装包支持离线安装。Windows 10 实机表现仍待验证。Windows 11 用户也可以选择 [2.15.2 正式版](https://github.com/hansong1994/RELAY-Monitor/releases/tag/v2.15.2)。
 
-1. 使用 `Relay-Setup-2.16.0-x64.exe`。此版本安装包未签名，Windows 可能显示「未知发布者」。请确认下载来源，并在下载目录用 PowerShell 核对 SHA-256。若结果与同版本安装包配套的校验值不一致，请勿运行。
+1. 下载 [Relay-Setup-2.16.0-x64.exe](https://github.com/hansong1994/RELAY-Monitor/releases/download/v2.16.0/Relay-Setup-2.16.0-x64.exe) 及其 [SHA-256 校验文件](https://github.com/hansong1994/RELAY-Monitor/releases/download/v2.16.0/Relay-Setup-2.16.0-x64.exe.sha256.txt)。此版本安装包未签名，Windows 可能显示「未知发布者」。请确认下载来源，并在下载目录用 PowerShell 核对 SHA-256。若结果与同版本安装包配套的校验值不一致，请勿运行。
 
    ```powershell
    Get-FileHash -Algorithm SHA256 .\Relay-Setup-2.16.0-x64.exe
@@ -99,6 +99,14 @@ RELAY 是一款采用《明日方舟：终末地》美术风格的非官方 Wind
 
 ## 常见问题
 
+**为什么在 Win10 上找不到任务栏模糊半径？**
+
+在「设置 → 常规与提醒」确认显示「Windows 10 兼容模式」。经典任务栏的模糊强度由系统控制，可以在「任务栏 → 整条任务栏」切换「系统模糊」，另行调节透明度。MINI 和开始菜单的系统背景磨砂在 0% 时关闭，1–50% 为普通模糊，51–100% 优先使用亚克力。
+
+![Windows 10 兼容模式的任务栏设置预览](images/taskbar-win10.png)
+
+上图由 2.16.0 在 Windows 11 上模拟 Win10 分支生成。实际桌面效果会随系统和显卡驱动变化。
+
 **为什么 CPU 或 GPU 温度显示 NA？**
 
 先确认相应工具已勾选温度，再到「设置 → 测温与显卡」检查状态和数据来源。若显示「恢复测温」，点它重新连接。启动后等待几秒。CPU 仍无读数时检查 PawnIO 是否已安装且获系统允许运行。部分核显没有独立温度来源，此时会保留 NA。无需额外启动 LibreHardwareMonitor。
@@ -115,4 +123,4 @@ RELAY 是一款采用《明日方舟：终末地》美术风格的非官方 Wind
 
 1. **备份。** 在「设置 → 常规与提醒」点「打开配置目录」，然后从托盘右键菜单选择「退出 RELAY」。备份 `%LOCALAPPDATA%\RelayMonitor` 中的 `layout.json`、`Artwork`、`IslandAvatars`、`OfficialAvatars` 和 `IconPicture.png`（如有）。这些文件可能包含便笺、城市、歌词路径及个人图片，请勿随安装包分享。
 2. **升级。** 完全退出 RELAY 后运行新版安装包，点击「更新安装」。关闭主面板时默认仍在后台监测。
-3. **卸载。** 若需一并移除测温服务，先在「设置 → 测温与显卡」点「移除测温服务」并确认管理员提示。此操作影响整台电脑上的其他用户。只想为当前账户停用时，请选「停止测温」。退出 RELAY 后，在 Windows「设置 → 应用 → 已安装的应用」中卸载主程序。仅卸载主程序会保留测温服务、个人配置和图片，共享的 PawnIO 驱动由系统另行管理。
+3. **卸载。** 若需一并移除测温服务，先在「设置 → 测温与显卡」点「移除测温服务」并确认管理员提示。此操作影响整台电脑上的其他用户。只想为当前账户停用时，请选「停止测温」。退出 RELAY 后，在 Windows 10「设置 → 应用 → 应用和功能」或 Windows 11「设置 → 应用 → 已安装的应用」中卸载主程序。仅卸载主程序会保留测温服务、个人配置和图片，共享的 PawnIO 驱动由系统另行管理。
