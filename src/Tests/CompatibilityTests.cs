@@ -290,28 +290,51 @@ namespace Relay
             finally { editor.Close(); owner.Close(); }
         }
 
+        int CheckTile(Mini.ExtraTiles tile, Mini.TileKind kind, bool show, int mask)
+        {
+            tile.Configure(MiniPaper());
+            int h = Mini.ExtraTiles.BlockHeight(p, kind);
+            tile.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
+            CompatibilityTests.Require((h > 0) == show && tile.DesiredSize.Height == h &&
+                (tile.Visibility == Visibility.Visible) == show, kind + " visibility and height " + mask);
+            if (show)
+            {
+                var size = new Size(Mini.ExtraTiles.TileWidth, h);
+                tile.Arrange(new Rect(size));
+                tile.UpdateLayout();
+                CompatibilityTests.Require(tile.DesiredSize.Width == size.Width && tile.RenderSize == size,
+                    kind + " dimensions " + mask);
+            }
+            return h;
+        }
+
         void CheckExtraTiles(Size viewport)
         {
             p.MiniCompact = p.WidgetArt = true;
+            p.PeripheralMini = true;
             p.MiniItems = Prefs.Defaults(true);
+            p.WidgetTransparency = 46;
+            p.WidgetBlur = 78;
             var tiles = new Mini.ExtraTiles(p, null);
+            var weather = new Mini.ExtraTiles(p, null, Mini.TileKind.Weather);
+            var notes = new Mini.ExtraTiles(p, null, Mini.TileKind.Notes);
             for (int mask = 0; mask < 16; mask++)
             {
                 p.MiniClock = (mask & 1) != 0;
                 p.MiniDate = (mask & 2) != 0;
                 p.MiniWeather = (mask & 4) != 0;
                 p.MiniNote = (mask & 8) != 0;
-                tiles.Configure(MiniPaper());
-                int h = Mini.ExtraTiles.BlockHeight(p);
-                tiles.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
-                CompatibilityTests.Require((h > 0) == (mask != 0) && tiles.DesiredSize.Height == h &&
-                    (tiles.Visibility == Visibility.Visible) == (mask != 0), "tile visibility and height " + mask);
-                if (mask == 0) continue;
-                var size = new Size(Mini.ExtraTiles.TileWidth, h);
-                tiles.Arrange(new Rect(size));
-                tiles.UpdateLayout();
-                CompatibilityTests.Require(tiles.DesiredSize.Width == size.Width && tiles.RenderSize == size,
-                    "tile dimensions " + mask);
+                int clock = CheckTile(weather, Mini.TileKind.Weather, (mask & 7) != 0, mask);
+                int note = CheckTile(notes, Mini.TileKind.Notes, p.MiniNote, mask);
+                int h = CheckTile(tiles, Mini.TileKind.Combined, mask != 0, mask);
+                int gap = clock > 0 && note > 0 ? 10 : 0;
+                CompatibilityTests.Require(h == clock + note + gap, "gap only between visible cards " + mask);
+                if (note > 0)
+                {
+                    var sheet = (FrameworkElement)tiles.Children[1];
+                    CompatibilityTests.Require(sheet.TransformToAncestor(tiles).Transform(new Point()).Y == clock + gap &&
+                        sheet.ActualHeight == note, "no overlap or leftover weather space " + mask);
+                }
             }
 
             CheckNoteEditor();
@@ -335,9 +358,34 @@ namespace Relay
                     SavePreview(tiles, full, "cards-" + name, 2);
                 };
                 capture("sunny", "武陵", "晴 23°C");
-                PageCheck(12, viewport, "-cards");
                 p.MoveNote(1);
                 capture("cloudy", "四号谷地", "多云 16°C");
+                foreach (var tile in new[] { weather, notes })
+                {
+                    tile.Refresh();
+                    tile.UpdateLayout();
+                    SavePreview(tile, tile.RenderSize, tile == weather ? "card-weather" : "card-notes", 2);
+                }
+                var screen = PlatformSupport.IsWindows10 ? viewport : new Size(1200, 880);
+                PageCheck(12, screen, "-cards");
+                if (!PlatformSupport.IsWindows10 && body.ScrollableHeight > 0)
+                    PageCheck(12, new Size(screen.Width, screen.Height + Math.Ceiling(body.ScrollableHeight) + 4), "-cards");
+                var band = DescendantsOf<Mini.CompactBand>(body).Single();
+                CompatibilityTests.Require(band.ActualHeight == 2 * Mini.CompactBand.BandHeight &&
+                    DescendantsOf<TextBlock>(body).Any(t => t.Text == SecondNote) &&
+                    DescendantsOf<TextBlock>(body).Any(t => t.Text == Weather.City), "complete two-row desktop preview");
+                // Only invoke card resets. Resetting MINI itself would show a window.
+                CompatibilityTests.Require(DescendantsOf<Button>(body).Any(b => AutomationProperties.GetName(b) == "重置 MINI 位置"),
+                    "independent MINI reset button");
+                p.WidgetX = 280; p.WidgetY = 60;
+                p.WeatherX = -495; p.WeatherY = 50;
+                p.NoteX = 524; p.NoteY = -164;
+                ClickCheckButton("重置天气卡片位置");
+                CompatibilityTests.Require(p.WeatherX == null && p.WeatherY == null && p.NoteX == 524 && p.NoteY == -164 &&
+                    p.WidgetX == 280 && p.WidgetY == 60 && mini == null, "reset only weather");
+                ClickCheckButton("重置便笺位置");
+                CompatibilityTests.Require(p.NoteX == null && p.NoteY == null && p.WidgetX == 280 &&
+                    p.WidgetY == 60 && mini == null, "reset notes without moving MINI");
                 capture("long-city", "四号谷地联合工业园区北部气象观测站", "晴间多云 -12°C");
                 capture("rain", "武陵", "雷雨 18°C");
                 capture("no-weather", "", "");
@@ -481,6 +529,67 @@ namespace Relay
             Console.WriteLine("PASS   classic taskbar geometry, overflow, missing UIA, blur, tint and opacity");
         }
 
+        static void CheckTilePositions()
+        {
+            // A legacy MINI position is in DIPs. Each new card has its own
+            // physical-pixel anchor and may live on a different monitor.
+            File.WriteAllText(Prefs.FilePath, @"{""WidgetX"":-412.5,""WidgetY"":72.5}");
+            var p = Prefs.Load();
+            Require(p.WidgetX == -412.5 && p.WidgetY == 72.5 && p.WeatherX == null && p.WeatherY == null &&
+                p.NoteX == null && p.NoteY == null, "legacy profile has no card anchors");
+            p.WeatherX = -1720; p.WeatherY = 240;
+            p.NoteX = 492; p.NoteY = -975;
+            p.MiniCompact = true;
+            Require(p.Save(), "save independent card anchors");
+            p = Prefs.Load();
+            Require(p.WeatherX == -1720 && p.WeatherY == 240 && p.NoteX == 492 && p.NoteY == -975 &&
+                p.WidgetX == -412.5 && p.WidgetY == 72.5 && p.MiniCompact, "independent monitor coordinates");
+            p.WeatherX = p.WeatherY = null;
+            p.MiniCompact = p.MiniNote = false;
+            Require(p.Save(), "save after resetting only the weather card");
+            p = Prefs.Load();
+            Require(p.WeatherX == null && p.WeatherY == null && p.NoteX == 492 && p.NoteY == -975 &&
+                p.WidgetX == -412.5 && !p.MiniCompact && !p.MiniNote, "hidden notes retain position across layout changes");
+            p.NoteX = p.NoteY = null;
+            p.MiniNote = true;
+            Require(p.Save(), "save cleared anchors");
+            p = Prefs.Load();
+            Require(p.NoteX == null && p.NoteY == null && p.WidgetY == 72.5, "clear note anchor independently");
+
+            var left = new Rect(-1920, -120, 1920, 1040);
+            var above = new Rect(180, -1440, 2560, 1440);
+            var small = new Rect(-191, 20, 151, 93);
+            foreach (double scale in new[] { 1.0, 1.25, 1.5, 2.0 })
+            {
+                foreach (var kind in new[] { Mini.TileKind.Weather, Mini.TileKind.Notes })
+                {
+                    int h = Mini.ExtraTiles.BlockHeight(p, kind);
+                    var placed = Mini.FitTile(left, new Point(-1720, 240), h, scale);
+                    Require(placed.Left == -1720 && placed.Top == 240 && placed.Width == 264 * scale &&
+                        Math.Abs(placed.Height - h * scale) < 1, "preserve negative X at " + scale);
+                    var top = Mini.FitTile(above, new Point(-9999, -9999), h, scale);
+                    var bottom = Mini.FitTile(above, new Point(9999, 9999), h, scale);
+                    Require(above.Contains(top) && above.Contains(bottom) && top.TopLeft == above.TopLeft &&
+                        bottom.BottomRight == above.BottomRight, "clamp card within upper monitor " + scale);
+                    var fit = Mini.FitTile(small, small.TopLeft, h, scale);
+                    double factor = Math.Min(small.Width / 264, small.Height / h);
+                    Require(!fit.IsEmpty && small.Contains(fit) && Math.Abs(fit.Width - 264 * factor) < 1 &&
+                        Math.Abs(fit.Height - h * factor) < 1, "shrink tile proportionally on small desktop " + scale);
+                }
+                var monitor = new Rect(left.Left, left.Top, Mini.ArtWidth * scale, (Mini.ArtHeight + 92) * scale);
+                var unplaced = Mini.ExtrasBounds(left, monitor, Mini.ExtraTiles.BlockHeight(p), scale);
+                Require(!unplaced.IsEmpty && left.Contains(unplaced) && !unplaced.IntersectsWith(monitor),
+                    "unplaced cards beside compact MINI " + scale);
+                var existing = Mini.FitTile(left, unplaced.TopLeft, 216, scale);
+                var desired = Mini.FitTile(left, unplaced.TopLeft, 142, scale);
+                var adjusted = Mini.AvoidOverlap(left, desired, existing, monitor, scale);
+                Require(left.Contains(adjusted) && !adjusted.IntersectsWith(existing) && !adjusted.IntersectsWith(monitor)
+                    && adjusted.Size == desired.Size, "enable weather after note " + scale);
+                Require(Mini.AvoidOverlap(left, adjusted, existing, monitor, scale) == adjusted,
+                    "preserve unobstructed reset target " + scale);
+            }
+        }
+
         static void CheckNotes()
         {
             // Prefs.Folder points into the private compatibility test directory.
@@ -579,6 +688,7 @@ namespace Relay
                     PlatformSupport.SimulatedBuild = build;
                     Prefs.Folder = Path.Combine(Environment.CurrentDirectory, "profile-" + build);
                     Directory.CreateDirectory(Prefs.Folder);
+                    CheckTilePositions();
                     CheckNotes();
                     var old=new Prefs{Revision=5,IslandItems=new List<string>{"ram","cpu"}};
                     Require(old.Save(),"legacy profile created");

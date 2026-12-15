@@ -6,7 +6,7 @@ namespace Relay
     // still reports NT 10.0, so use the build, not the localized product name.
     internal static class PlatformSupport
     {
-        internal const string Release = "2.19.0";
+        internal const string Release = "2.20.0";
         internal const string AssemblyVersion = Release + ".0";
         static readonly int HostBuild = Environment.OSVersion.Version.Build;
 #if RELAY_COMPAT_TEST

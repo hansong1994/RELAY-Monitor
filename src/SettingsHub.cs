@@ -149,7 +149,7 @@ namespace Relay
             string effects="透明度 毛玻璃 液态玻璃 模糊 磨砂 等高线";
             var miniSettings=new[]{
                 new SettingEntry("显示指标",p.MiniItems.Count+" 项","\uE9E9",metrics,()=>OpenMetrics(12)),
-                new SettingEntry("外观与位置",p.MiniCompact?"横向数据条":"纵向曲线","\uE790",effects+" 重置位置 背景开关 开关 显示 隐藏 窗口布局 横向数据条 纵向曲线 双行 任务栏同款 置顶",()=>GoToSection(12,"widget")),
+                new SettingEntry("外观与位置",p.MiniCompact?"横向数据条":"纵向曲线","\uE790",effects+" 重置位置 重置mini位置 重置天气卡片位置 重置便笺位置 重置便签位置 独立拖动 单独移动 时钟 日期 背景开关 开关 显示 隐藏 窗口布局 横向数据条 纵向曲线 双行 任务栏同款 置顶",()=>GoToSection(12,"widget")),
                 new SettingEntry("背景插画","图库 · 构图","\uE91B","图片 调整 裁剪 缩放 本地 版本",OpenGallery)
             };
             var barSettings=new[]{
@@ -212,7 +212,7 @@ namespace Relay
             wrap.Unloaded+=delegate{root.SizeChanged-=resizing;};
             resize();
             string[][] descriptions={
-                new[]{"选择桌面小窗中的指标","纵向曲线、横向数据条、透明度、磨砂、等高线、置顶与重置位置","更换桌面工具和总览的背景，调整构图"},
+                new[]{"选择桌面小窗中的指标","调整布局、玻璃和置顶，分别重置 MINI、天气卡片与便笺的位置","更换桌面工具和总览的背景，调整构图"},
                 new[]{"选择任务栏数据条中的指标","单行或双行、排序、位置、数据条透明度与全屏隐藏","整条任务栏的样式、透明度、模糊和等高线"},
                 new[]{"选择项目、排序与每项停留时间","顶部间距、大小、底色浓度、磨砂与全屏隐藏","选择干员、导入本地头像、调整取景与自动更新"},
                 new[]{"系统图标排序与悬浮按钮位置","菜单占比、背景透明度、磨砂程度和 Windows 账户头像","地图上的应用数量和十个快捷入口"}
@@ -228,7 +228,7 @@ namespace Relay
             index.Add(new SettingEntry("灵动岛   /   网易云音乐","同步歌词、翻译与进度校准","\uE8D6","网易云音乐 同步歌词 播放 音乐 进度 原文 译文 歌词翻译 LRC",()=>Navigate(18)));
             index.Add(new SettingEntry("外设电量","按设备选择桌面小窗、任务栏与灵动岛的电量显示","\uE83F","蓝牙 耳机 鼠标 键盘 数位板 充电 ROG Wacom 电池 电量 桌面工具 任务栏 灵动岛",()=>OpenPeripherals(5)));
             index.Add(new SettingEntry("天气设置","自动定位、手动选城、桌面工具和灵动岛共用","\uE753","天气 城市 定位 日期 时间 气温 桌面工具 灵动岛 weather",()=>OpenWeatherSettings(5)));
-            index.Add(new SettingEntry("桌面工具   /   日常工具","天气时钟和多条便笺","\uE70B","便笺 便签 记事 新增 删除 切换条目 时钟 日历 时间 日期 天气卡片",()=>Navigate(12)));
+            index.Add(new SettingEntry("桌面工具   /   日常工具","可分别拖动的天气卡片和便笺","\uE70B","便笺 便签 记事 新增 删除 切换条目 时钟 日历 时间 日期 天气卡片 拖动 移动",()=>Navigate(12)));
             index.AddRange(shared);
             Action filter=delegate{
                 string phrase=query.Text.Trim().ToLowerInvariant();

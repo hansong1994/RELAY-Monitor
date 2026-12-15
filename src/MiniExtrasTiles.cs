@@ -12,14 +12,15 @@ namespace Relay
 {
     internal sealed partial class Mini
     {
-        // The preview and the floating strip use the same controls. The preview
-        // has no window handles, timers or input handlers of its own.
+        // Each desktop window hosts one card. The settings preview stacks
+        // both cards without creating windows, timers or input handlers.
         internal sealed partial class ExtraTiles : StackPanel
         {
-            internal const int TileWidth = 264;
+            internal const int TileWidth = 264, Gap = 10;
             const int NoteHeight = 216;
             readonly Prefs p;
             readonly Mini host;
+            readonly TileKind kind;
             internal readonly SolidColorBrush Tint = new SolidColorBrush();
             static readonly Brush Secondary = Fixed(0xff474d50);
             static readonly Brush Mist = Fixed(0xffe4eef3);
@@ -39,7 +40,7 @@ namespace Relay
             readonly StackPanel weather = new StackPanel { VerticalAlignment = V.Center };
             readonly TextBlock memo = Label("", 14, Ink, Ya, false);
             readonly TextBlock position = Label("", 14, Ink, Din, true);
-            readonly FrameworkElement noteCard, clock, day, place, forecast, only;
+            readonly FrameworkElement weatherCard, noteCard, clock, day, place, forecast, only;
             Button remove, prev, next;
             string lastIcon;
 
@@ -51,19 +52,28 @@ namespace Relay
                 return settings.MiniClock ? (settings.MiniDate ? 110 : 82) : settings.MiniDate ? 66 : 0;
             }
 
-            internal static int BlockHeight(Prefs p)
+            internal static int BlockHeight(Prefs p, TileKind kind = TileKind.Combined)
             {
-                return HeaderHeight(p) + (p.MiniNote ? NoteHeight : 0);
+                int top = kind == TileKind.Notes ? 0 : HeaderHeight(p);
+                int bottom = kind == TileKind.Weather || !p.MiniNote ? 0 : NoteHeight;
+                return top + bottom + (top > 0 && bottom > 0 ? Gap : 0);
             }
 
-            internal ExtraTiles(Prefs settings, Mini owner)
+            internal ExtraTiles(Prefs settings, Mini owner, TileKind kind = TileKind.Combined)
             {
                 p = settings;
                 host = owner;
+                this.kind = kind;
                 Width = TileWidth;
-                Background = Tint;
+                IsHitTestVisible = host != null;
                 ClipToBounds = true;
                 TextOptions.SetTextFormattingMode(this, TextFormattingMode.Display);
+                if (kind != TileKind.Weather) noteCard = Card(Notes());
+                if (kind == TileKind.Notes)
+                {
+                    Children.Add(noteCard);
+                    return;
+                }
                 header.Background = new LinearGradientBrush(Color.FromArgb(242, 21, 29, 35),
                     Color.FromArgb(214, 51, 74, 90), 24);
                 terrain.OpacityMask = new LinearGradientBrush(Colors.Transparent, Colors.White, 0);
@@ -109,11 +119,41 @@ namespace Relay
                 only = ActionArea(Fit(weatherOnly), "查看天气", OpenWeather);
                 left.Children.Add(only);
 
-                Children.Add(header);
-                noteCard = Notes();
-                Children.Add(noteCard);
-                if (host == null) IsHitTestVisible = false;
-                else header.MouseLeftButtonDown += (sender,e) => host.MoveGroup(e, null);
+                // Keep a dedicated drag area even when only weather is enabled.
+                header.Children.Add(Grip(Fixed(0x9bffffff)));
+                EnableDrag(header, TileKind.Weather, "拖动天气卡片");
+                weatherCard = Card(header);
+                Children.Add(weatherCard);
+                if (noteCard != null) Children.Add(noteCard);
+            }
+
+            Grid Card(UIElement content)
+            {
+                var card = new Grid { Background = Tint };
+                card.Children.Add(content);
+                card.SizeChanged += delegate {
+                    card.Clip = new RectangleGeometry(new Rect(0, 0, card.ActualWidth, card.ActualHeight), 14, 14);
+                };
+                return card;
+            }
+
+            static Border Grip(Brush color)
+            {
+                return new Border {
+                    Width = 52, Height = 14, Background = Brushes.Transparent,
+                    HorizontalAlignment = H.Center, VerticalAlignment = V.Top,
+                    Child = new Border { Width = 26, Height = 3, Background = color, CornerRadius = new CornerRadius(2) }
+                };
+            }
+
+            void EnableDrag(FrameworkElement zone, TileKind target, string hint)
+            {
+                if (host == null) return;
+                zone.Cursor = Cursors.SizeAll;
+                zone.ToolTip = hint;
+                // Buttons consume the press themselves. Only unhandled presses
+                // on the grip, labels or background start an immediate drag.
+                zone.MouseLeftButtonDown += (sender, e) => host.StartTileDrag(target, e);
             }
 
             static Viewbox Fit(UIElement item, H align = H.Left)
@@ -124,7 +164,7 @@ namespace Relay
 
             Button ActionArea(UIElement child, string label, Action action)
             {
-                var button = new Button { Content = child, Focusable = false, Padding = new Thickness(0),
+                var button = new Button { Content = child, Focusable = false, Cursor = Cursors.Hand, Padding = new Thickness(0),
                     BorderThickness = new Thickness(0), Background = Brushes.Transparent,
                     HorizontalContentAlignment = H.Stretch, VerticalContentAlignment = V.Stretch };
                 AutomationProperties.SetName(button, label);
@@ -141,10 +181,17 @@ namespace Relay
             {
                 Tint.Color = color;
                 Tint.Opacity = .98 - .0055 * p.WidgetTransparency;
-                Height = BlockHeight(p);
+                Height = BlockHeight(p, kind);
                 Visibility = Height > 0 ? Visibility.Visible : Visibility.Collapsed;
-                header.Height = HeaderHeight(p);
-                header.Visibility = header.Height == 0 ? Visibility.Collapsed : Visibility.Visible;
+                int weatherHeight = weatherCard == null ? 0 : HeaderHeight(p);
+                if (noteCard != null)
+                {
+                    noteCard.Visibility = p.MiniNote ? Visibility.Visible : Visibility.Collapsed;
+                    noteCard.Margin = new Thickness(0, p.MiniNote && weatherHeight > 0 ? Gap : 0, 0, 0);
+                }
+                if (weatherCard == null) { Refresh(); return; }
+                weatherCard.Height = weatherHeight;
+                weatherCard.Visibility = weatherHeight == 0 ? Visibility.Collapsed : Visibility.Visible;
                 terrain.Background = Contours.TaskbarTexture;
                 terrain.Opacity = p.MapDensity * .0038;
                 bool single = !p.MiniClock && !p.MiniDate;
@@ -164,7 +211,6 @@ namespace Relay
                 forecast.Visibility = place.Visibility = p.MiniWeather ? Visibility.Visible : Visibility.Collapsed;
                 only.Visibility = single && p.MiniWeather ? Visibility.Visible : Visibility.Collapsed;
                 condition.Visibility = temperature.Visibility = single ? Visibility.Collapsed : Visibility.Visible;
-                noteCard.Visibility = p.MiniNote ? Visibility.Visible : Visibility.Collapsed;
                 Refresh();
             }
 
@@ -175,6 +221,8 @@ namespace Relay
 
             internal void Refresh()
             {
+                if (p.MiniNote && noteCard != null) RefreshNote();
+                if (kind == TileKind.Notes) return;
                 var now = DateTime.Now;
                 if (p.MiniClock)
                 {
@@ -187,7 +235,6 @@ namespace Relay
                     Set(weekday, "星期" + "日一二三四五六"[(int)now.DayOfWeek]);
                 }
                 if (p.MiniWeather) RefreshWeather(now);
-                if (p.MiniNote) RefreshNote();
             }
 
             void RefreshWeather(DateTime now)
@@ -231,7 +278,8 @@ namespace Relay
             FrameworkElement Notes()
             {
                 var panel = new DockPanel { Height = NoteHeight, Background = Fixed(0x58ffffff) };
-                var tools = new DockPanel { LastChildFill = true, Height = 43, Margin = new Thickness(15,1,10,0) };
+                var tools = new DockPanel { LastChildFill = true, Height = 43, Margin = new Thickness(15,1,10,0),
+                    Background = Brushes.Transparent };
                 var create = NoteButton("\uE710","新增便笺", delegate { host.AddNote(); }, true);
                 remove = NoteButton("\uE74D","删除便笺",delegate { host.DeleteNote(); });
                 remove.Margin = new Thickness(0,0,6,0);
@@ -240,13 +288,16 @@ namespace Relay
                 tools.Children.Add(create);
                 tools.Children.Add(remove);
                 tools.Children.Add(new Border { Height = 16, Width = 4, Background = Gold, Margin = new Thickness(0,0,8,0) });
-                var heading = new StackPanel { Orientation = Orientation.Horizontal, Background = Brushes.Transparent,
-                    ToolTip = "拖动标题可移动整组工具" };
+                var heading = new StackPanel { Orientation = Orientation.Horizontal };
                 heading.Children.Add(Label("便笺", 16, Ink, Ya, true));
                 var name = Label("NOTES", 11, Secondary, Din, true);
                 name.Margin = new Thickness(8,2,0,0);
                 heading.Children.Add(name);
-                if (host != null) heading.MouseLeftButtonDown += (sender,e) => host.MoveGroup(e, null);
+                var grip = Grip(Fixed(0x74242b2e));
+                grip.VerticalAlignment = V.Center;
+                grip.Margin = new Thickness(7,0,0,0);
+                heading.Children.Add(grip);
+                EnableDrag(tools, TileKind.Notes, "拖动标题移动便笺");
                 tools.Children.Add(heading);
                 DockPanel.SetDock(tools,Dock.Top);
                 panel.Children.Add(tools);
@@ -285,6 +336,7 @@ namespace Relay
 
             internal void RefreshNote()
             {
+                if (noteCard == null) return;
                 int count = p.Notes.Count;
                 bool empty = string.IsNullOrWhiteSpace(p.CurrentNote);
                 Set(memo, empty ? (count == 0 ? "点击新建第一条便笺" : "点击输入内容") : p.CurrentNote);

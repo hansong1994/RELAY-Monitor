@@ -92,8 +92,7 @@ namespace Relay
             var summary=Add(caption,T("",13,White,true),1);
             Add(scene,Pad(caption,16,14,16));
             Action paint=null;
-            var tiles=new Mini.ExtraTiles(p,null){VerticalAlignment=V.Top,Margin=new Thickness(0,0,10,0)};
-            tiles.SizeChanged+=delegate{tiles.Clip=new RectangleGeometry(new Rect(0,0,tiles.ActualWidth,tiles.ActualHeight),14,14);};
+            var tiles=new Mini.ExtraTiles(p,null){VerticalAlignment=V.Top,Margin=new Thickness(0,0,Mini.ExtraTiles.Gap,0)};
             tiles.Configure(MiniPaper());Watch(tiles.Refresh);
             var sample=WidgetSample(Mini.MaxRows,apply=>paint=apply,summary);sample.VerticalAlignment=V.Top;
             var visual=new Viewbox{Child=Row(tiles,sample),Stretch=Stretch.Uniform,
@@ -108,8 +107,9 @@ namespace Relay
             Add(meter,state);Add(meter,Row(power,Pad(Btn("编辑显示指标  →",()=>OpenMetrics(12),White,Ink,32,10),8)),1);
             Add(demo,Pad(meter,16,0,16));
             Add(demo,Pad(Line(),16,0,16));
-            var hint=T(p.MiniCompact?"每行最多四列，放不下的指标和外设电量自动换行。点「选择指标 → 任务栏同款」可套用任务栏默认指标。":
-                "拖动可一起移动，双击监视器打开总览。可用滚轮翻页。",13,Muted);
+            var hint=T("分别拖动 MINI、天气卡片顶边或便笺标题，位置自动保存。"+
+                (p.MiniCompact?"「选择指标 → 任务栏同款」每行最多四列，超出自动换行。":
+                "双击 MINI 打开总览，滚轮可翻页。"),13,Muted);
             hint.TextWrapping=TextWrapping.Wrap;hint.LineHeight=22;
             Add(demo,Pad(hint,16,10,16,10));
             var left=Stack();Add(columns,left);Add(left,PanelOf(demo,false,0));
@@ -131,7 +131,7 @@ namespace Relay
             extra("天气",p.MiniWeather,v=>p.MiniWeather=v,4);
             extra("便笺",p.MiniNote,v=>p.MiniNote=v,6);
             Add(widgets,toggles);
-            var memoHint=T("时间、日期和天气合并显示。便笺按 ＋ 新建，用左右箭头切换，点击正文编辑。",12,Muted);
+            var memoHint=T("时间、日期和天气共用一张卡片。便笺点 ＋ 新建，用左右箭头切换，点正文编辑。",12,Muted);
             memoHint.TextWrapping=TextWrapping.Wrap;
             Add(widgets,Pad(memoHint,0,6,0,2));
             Add(left,Pad(PanelOf(widgets,false,15),0,12));
@@ -172,7 +172,17 @@ namespace Relay
             var where=Switch("桌面工具置顶",p.WidgetPin,v=>{p.WidgetPin=v;if(mini!=null)mini.SetPin(v);Changed();});
             Watch(()=>where.IsChecked=p.WidgetPin);
             Add(tools,SettingRow("始终置顶",where,"关闭后可按 Win + D 在桌面查看。",56));
-            Add(tools,SettingRow("窗口位置",Btn("重置到右上角",()=>{ShowMini(true);mini.ResetPosition();},White),null,48));
+            var positions=GridOf("* 8 * 8 *");
+            Action<int,string,string,Action> reset=(column,title,tip,run)=>{
+                var button=Btn("重置"+title.TrimEnd(),run,B("#16202426"),Ink,34,4);
+                button.ToolTip=tip;
+                AutomationProperties.SetName(button,"重置"+title+"位置");
+                Add(positions,button,column);
+            };
+            reset(0," MINI ","显示 MINI 并恢复到屏幕右上角",()=>{ShowMini(true);mini.ResetPosition();});
+            reset(2,"天气卡片","恢复时间、日期和天气卡片的默认位置",()=>ResetTile(Mini.TileKind.Weather));
+            reset(4,"便笺","恢复便笺的默认位置",()=>ResetTile(Mini.TileKind.Notes));
+            Add(tools,Pad(positions,0,6,0,3));
             Add(columns,SectionPanel("widget",tools,15),2);
             return wrap;
         }

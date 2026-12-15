@@ -34,15 +34,6 @@ namespace Relay
             return status == Result.Disabled || status == Result.Blur || status == Result.Frost || status == Result.Acrylic;
         }
 
-        // Adjacent MINI tiles move via SetWindowPos, so only the window being
-        // dragged receives WM_ENTERSIZEMOVE / WM_EXITSIZEMOVE.
-        internal static void MoveWithOwner(Window window, bool moving)
-        {
-            Watcher watcher;
-            if (PlatformSupport.IsWindows10 && window != null && Watchers.TryGetValue(window, out watcher))
-                watcher.SetMoving(moving);
-        }
-
         // WindowChrome can restore its own frame margins when a monitor, theme,
         // or window state changes. Reapply after WPF finishes the transition.
         private sealed class Watcher

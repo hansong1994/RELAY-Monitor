@@ -143,10 +143,8 @@ namespace Relay
             Loaded += delegate { Paint(); FitLater(); SyncExtras(); Dispatcher.BeginInvoke(DispatcherPriority.Loaded,new Action(RefreshLive)); };
             IsVisibleChanged += delegate { RunTimer(); if (IsVisible) {if(IsLoaded)Paint();FitLater();} RefreshLive(); SyncExtras(); };
             StateChanged += delegate { SyncExtras(); };
-            LocationChanged += delegate { PlaceExtras(); };
-            SizeChanged += delegate { PlaceExtras(); };
             Closed += delegate { closed = true; timer.Stop(); RefreshLive(); SyncExtras(); };
-            root.MouseLeftButtonDown += (s,e)=>MoveGroup(e,showMain);
+            root.MouseLeftButtonDown += (s,e)=>MoveMini(e,showMain);
             MouseWheel += delegate(object sender, MouseWheelEventArgs e)
             {
                 if (pages <= 1 || e.Delta == 0) return;
@@ -156,16 +154,14 @@ namespace Relay
             LayoutRows();
         }
 
-        private void MoveGroup(MouseButtonEventArgs e, Action doubleClick)
+        private void MoveMini(MouseButtonEventArgs e, Action doubleClick)
         {
             e.Handled = true;
             if (e.ClickCount > 1 && doubleClick != null) { doubleClick(); return; }
             if (e.LeftButton != MouseButtonState.Pressed || moving || closed) return;
             moving = true;
-            Glass.MoveWithOwner(extras, true);
             try { DragMove(); }
             finally {
-                Glass.MoveWithOwner(extras, false);
                 moving = false; settings.WidgetX=Left;settings.WidgetY=Top;changed();FitLater();
             }
         }
@@ -178,7 +174,8 @@ namespace Relay
         internal void SetPin(bool pinned){
             settings.WidgetPin=pinned;
             Topmost=pinned;desktop.Pin(pinned);
-            if(extras!=null)extras.SetPin(pinned);
+            if(weatherTile!=null)weatherTile.SetPin(pinned);
+            if(noteTile!=null)noteTile.SetPin(pinned);
             if(noteWindow!=null)noteWindow.Topmost=pinned;
             ((TextBlock)pin.Content).Foreground=pinned?Gold:Brushes.White;
             pin.ToolTip=pinned?"取消置顶，回到桌面层":"保持在其他窗口上方";changed();
@@ -494,7 +491,11 @@ namespace Relay
                 feed.Dispose();feed=null;Frame(null);
             }
         }
-        internal void SetBase(Color color){paper.Color=color; if(extras!=null)extras.SetBase(color);}
+        internal void SetBase(Color color){
+            paper.Color=color;
+            if(weatherTile!=null)weatherTile.SetBase(color);
+            if(noteTile!=null)noteTile.SetBase(color);
+        }
         public void SetMaterial(int amount,int blur,int map,bool art)
         {
             bool update=transparency!=amount||frost!=blur;
@@ -668,7 +669,6 @@ namespace Relay
                 int x = Math.Max(area.Left, Math.Min(area.Right - r.Right + r.Left, r.Left));
                 int y = Math.Max(area.Top, Math.Min(area.Bottom - r.Bottom + r.Top, r.Top));
                 if (x != r.Left || y != r.Top) SetWindowPos(source.Handle, IntPtr.Zero, x, y, 0, 0, 0x0015);
-                PlaceExtras();
             }));
         }
 

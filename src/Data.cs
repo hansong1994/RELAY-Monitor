@@ -216,6 +216,9 @@ namespace Relay
         public Dictionary<string,PictureFrame> Frames=new Dictionary<string,PictureFrame>();
         public long ArtworkCheckedUtc;
         public double? WidgetX,WidgetY;
+        // The two cards are placed in virtual desktop pixels, including
+        // negative origins on monitors left of or above the primary screen.
+        public double? WeatherX,WeatherY,NoteX,NoteY;
         public int Revision=6;
         public bool PeripheralEnabled=true,PeripheralMini=true,PeripheralBar=true;
         public int PeripheralSeconds=5;

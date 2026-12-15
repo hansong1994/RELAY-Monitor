@@ -16,7 +16,7 @@ namespace Relay
 
         private void NoteChanged()
         {
-            if (extras != null) extras.RefreshNote();
+            if (noteTile != null) noteTile.RefreshNote();
             changed();
         }
 
@@ -48,7 +48,7 @@ namespace Relay
 
         private void DeleteNote()
         {
-            var owner = noteWindow ?? (Window)extras;
+            var owner = noteWindow ?? (Window)noteTile;
             if (owner == null || !owner.IsVisible) return;
             ConfirmNoteDeletion(index =>
                 MessageBox.Show(owner, "确定删除第 " + (index + 1) + " 条便笺吗？\n删除后无法恢复。",
@@ -76,7 +76,7 @@ namespace Relay
         // WPF window lets the input method handle Chinese composition and Enter.
         private void EditNote()
         {
-            if (closed || confirmingNoteDelete || !IsVisible || extras == null || !settings.MiniNote) return;
+            if (closed || confirmingNoteDelete || !IsVisible || noteTile == null || !settings.MiniNote) return;
             if (noteWindow == null) BuildNoteEditor().Show();
             else ((NoteEditor)noteWindow).FocusText();
         }
@@ -115,7 +115,7 @@ namespace Relay
                 host = owner;
                 Title = "RELAY · 便笺";
                 var bounds = SystemParameters.WorkArea.Size;
-                var source = host.extras == null ? null : PresentationSource.FromVisual(host.extras) as HwndSource;
+                var source = host.noteTile == null ? null : PresentationSource.FromVisual(host.noteTile) as HwndSource;
                 if (source != null && source.CompositionTarget != null)
                 {
                     var work = Screen.FromHandle(source.Handle).WorkingArea;
@@ -124,7 +124,7 @@ namespace Relay
                 }
                 Width = Math.Min(480, bounds.Width);
                 Height = Math.Min(380, bounds.Height);
-                if (host.extras != null) { Left = host.extras.Left; Top = host.extras.Top; }
+                if (host.noteTile != null) { Left = host.noteTile.Left; Top = host.noteTile.Top; }
                 WindowStyle = WindowStyle.None;
                 WindowStartupLocation = WindowStartupLocation.Manual;
                 ShowInTaskbar = false;
@@ -268,21 +268,20 @@ namespace Relay
 
         private void PositionEditor(Window editor)
         {
-            if (extras == null) return;
+            if (noteTile == null) return;
             var handle = new WindowInteropHelper(editor).Handle;
-            var anchor = new WindowInteropHelper(extras).Handle;
-            Bounds tile, dialog, main;
-            if (!GetWindowRect(handle, out dialog) || !GetWindowRect(anchor, out tile) ||
-                !GetWindowRect(new WindowInteropHelper(this).Handle, out main)) return;
+            var anchor = new WindowInteropHelper(noteTile).Handle;
+            Bounds tile, dialog;
+            if (!GetWindowRect(handle, out dialog) || !GetWindowRect(anchor, out tile)) return;
             var work = Screen.FromHandle(anchor).WorkingArea;
             int width = dialog.Right - dialog.Left, height = dialog.Bottom - dialog.Top;
-            int x = tile.Right <= main.Left ? tile.Right - width : tile.Left;
+            int x = tile.Left;
             int y = tile.Bottom + 8;
             // Keep the desktop note controls accessible beside a large editor.
             if (y + height > work.Bottom)
             {
-                int left = Math.Min(tile.Left, main.Left) - width - 8;
-                int right = Math.Max(tile.Right, main.Right) + 8;
+                int left = tile.Left - width - 8;
+                int right = tile.Right + 8;
                 y = tile.Bottom - height;
                 if (left >= work.Left) x = left;
                 else if (right + width <= work.Right) x = right;
