@@ -25,7 +25,7 @@ namespace Relay
 
             var tools=GridOf("* a");
             var presets=Row(T("预设",13,Ink,true));
-            string[] names=owner==12?new[]{"默认","精简","清空"}:
+            string[] names=owner==12?new[]{"默认","精简","任务栏同款","清空"}:
                 owner==4?new[]{"默认","负载","网速","清空"}:
                 new[]{"默认面板","精简面板","显示全部可用项","清空面板"};
             for(int i=0;i<names.Length;i++){
@@ -33,9 +33,12 @@ namespace Relay
                 var button=Btn(names[i],delegate{
                     if(owner!=12){Preset(mode,owner==4);return;}
                     p.MiniItems=mode==0?new Prefs().MiniItems:mode==1?
-                        new List<string>{"cpu","gpu","ram","down","up"}:new List<string>();
+                        new List<string>{"cpu","gpu","ram","down","up"}:mode==2?Prefs.Defaults(true):new List<string>();
                     Changed();UpdateMini();Navigate(3,true);
                 },Ice);
+                AutomationProperties.SetName(button,names[i]);
+                if(owner==12&&mode==2)
+                    button.ToolTip="CPU 和 GPU 的占用率与温度、下载与上传速度、内存和最忙磁盘。仅更改桌面工具的指标。";
                 Add(presets,Pad(button,i==0?12:6));
             }
             Add(tools,presets);
@@ -43,7 +46,7 @@ namespace Relay
                 var rank=Switch("在总览显示进程排行",p.Rank,v=>{p.Rank=v;Changed();});
                 Add(tools,Row(T("显示进程排行",13,Ink,true),Pad(rank,10)),1);
             }else{
-                string note=owner==12?(p.MiniOn?"按选择顺序显示":"桌面工具已隐藏，选择仍会保存"):
+                string note=owner==12?(!p.MiniOn?"桌面工具已隐藏，选择仍会保存":p.MiniCompact?"横向数据条会将相关指标配成两行":"按选择顺序显示"):
                     (p.BarOn?"可在任务栏设置中调整顺序":"任务栏数据已隐藏，选择仍会保存");
                 Add(tools,T(note,13,Muted),1);
             }

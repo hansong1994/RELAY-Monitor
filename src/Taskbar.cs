@@ -1,7 +1,6 @@
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
-using System.Globalization;
 using System.Runtime.InteropServices;
 using System.Text;
 using System.Threading;
@@ -626,165 +625,6 @@ namespace Relay
             return gaps;
         }
 
-        private static SolidColorBrush ColorBrush(uint color)
-        {
-            var brush = new SolidColorBrush(Color.FromArgb((byte)(color >> 24), (byte)(color >> 16), (byte)(color >> 8), (byte)color));
-            brush.Freeze();
-            return brush;
-        }
-
-        private static readonly SolidColorBrush Signal = ColorBrush(0xffffe338);
-        private static readonly SolidColorBrush White = ColorBrush(0xfff4f6f7);
-        private static readonly SolidColorBrush Line = ColorBrush(0x58ffffff);
-        private static readonly SolidColorBrush Shadow = ColorBrush(0x9904070b);
-        private static readonly Color PlateColor = Color.FromRgb(16, 22, 29);
-        private static readonly Typeface LabelType = new Typeface(new FontFamily("Bahnschrift, Microsoft YaHei UI, Segoe UI Symbol"), FontStyles.Normal, FontWeights.SemiBold, FontStretches.Normal);
-        private static readonly Typeface NumberType = new Typeface(new FontFamily("Bahnschrift, Microsoft YaHei UI, Segoe UI Symbol"), FontStyles.Normal, FontWeights.SemiBold, FontStretches.Normal);
-
-        private static void Shape(DrawingContext dc, Brush color, params Point[] points)
-        {
-            StreamGeometry g = new StreamGeometry();
-            using (var ctx = g.Open())
-            {
-                ctx.BeginFigure(points[0], true, true);
-                for (int i = 1; i < points.Length; i++) ctx.LineTo(points[i], true, false);
-            }
-            g.Freeze();
-            dc.DrawGeometry(color, null, g);
-        }
-
-        private static void Slash(DrawingContext dc, Brush b, double x, double y, double w, double h, double angle)
-        {
-            Shape(dc, b, new Point(x + angle, y), new Point(x + w + angle, y), new Point(x + w, y + h), new Point(x, y + h));
-        }
-
-        // The settings preview and the live surface share the exact same drawing code.
-        private sealed class Strip
-        {
-            internal readonly List<double> sizes = new List<double>();
-            internal double Total = 24;
-            readonly double dpi;
-            readonly int opacity;
-            readonly List<Column> cells = new List<Column>();
-            sealed class Column
-            {
-                internal FormattedText Top, Bottom, A, B;
-                internal bool Shared;
-            }
-
-            static string Pair(string a, string b)
-            {
-                if ((a=="CPU" || a=="GPU") && b==a+"温") return a;
-                if ((b=="CPU" || b=="GPU") && a==b+"温") return b;
-                return null;
-            }
-            static bool IsPair(List<KeyValuePair<string,string>> data,int i){
-                if(i+1>=data.Count)return false;
-                string a=data[i].Key,b=data[i+1].Key;
-                return Pair(a,b)!=null || (a=="RAM"&&b=="DISK") || (a=="↓"&&b=="↑");
-            }
-
-            internal Strip(List<KeyValuePair<string,string>> data, bool two, int alpha, double scale, Dictionary<string,double> widths)
-            {
-                dpi=scale;opacity=alpha;
-                for(int i=0;i<data.Count;){
-                    var a=data[i++];
-                    string name=i<data.Count?Pair(a.Key,data[i].Key):null;
-                    // Avoid splitting an adjacent pair when a preceding metric is hidden.
-                    bool take=i<data.Count && (name!=null || (two && (IsPair(data,i-1)||!IsPair(data,i))));
-                    var c=new Column{Top=Text(name??a.Key,false),A=Text(a.Value,true),Shared=name!=null};
-                    string id=a.Key;
-                    if(take){
-                        var b=data[i++];
-                        id+="|"+b.Key;
-                        if(!two)c.A=Text(a.Value+"  "+b.Value,true);
-                        else{
-                            c.Bottom=name==null?Text(b.Key,false):null;
-                            c.B=Text(b.Value,true);
-                        }
-                    }
-                    double reserve=id.Contains("DISK")?54:(name!=null&&!two?78:35);
-                    double left=Math.Ceiling(Math.Max(c.Top.Width,c.Bottom==null?0:c.Bottom.Width));
-                    double right=Math.Ceiling(Math.Max(c.A.Width,c.B==null?0:c.B.Width));
-                    double old;
-                    widths.TryGetValue(id,out old);
-                    double width=Math.Max(old,left+Math.Max(reserve,right)+24);
-                    widths[id]=width;
-                    sizes.Add(width);Total+=width;cells.Add(c);
-                }
-            }
-            private FormattedText Text(string value, bool numeric)
-            {
-                return new FormattedText(value ?? "", CultureInfo.CurrentCulture, FlowDirection.LeftToRight,
-                    numeric ? NumberType : LabelType, numeric ? 13 : 11.5, numeric ? White : Signal, dpi);
-            }
-    
-            // Keep the numerals opaque even when the user removes the entire tint.
-            private void DrawReading(DrawingContext dc, FormattedText text, Point origin, Brush ink)
-            {
-                if (opacity < 70)
-                {
-                    double d = 1.0 / dpi;
-                    text.SetForegroundBrush(Shadow);
-                    dc.DrawText(text, new Point(origin.X, origin.Y + d));
-                    dc.DrawText(text, new Point(origin.X - d, origin.Y));
-                    dc.DrawText(text, new Point(origin.X + d, origin.Y));
-                    dc.DrawText(text, new Point(origin.X, origin.Y - d));
-                    text.SetForegroundBrush(ink);
-                }
-                dc.DrawText(text, origin);
-            }
-
-            internal void Paint(DrawingContext dc, int first, int end, double width, double height, int page, int pages,
-                                LiquidBar glass = null)
-            {
-                if (glass != null)
-                {
-                    glass.Plate(dc, width, height, dpi, opacity);
-                    double half = height * .5;
-                    Slash(dc, Signal, 7, half - 4.5, 2.7, 9, 3);
-                    Slash(dc, Signal, width - 14, half - 3.5, 1.8, 7, 2);
-                    Slash(dc, Signal, width - 10, half - 3.5, 1.8, 7, 2);
-                }
-                else
-                {
-                    var backing = new SolidColorBrush(PlateColor) { Opacity = opacity / 100d };
-                    backing.Freeze();
-                    Shape(dc, backing, new Point(0, 0), new Point(width - 7, 0), new Point(width, 7),
-                        new Point(width, height), new Point(7, height), new Point(0, height - 7));
-                    if (opacity > 0 && opacity < 100)
-                    {
-                        var edge = ColorBrush(((uint)Math.Min(72, opacity * 3) << 24) | 0xffffff);
-                        dc.DrawRectangle(edge, null, new Rect(12, 0, width - 19, 1 / dpi));
-                        dc.DrawRectangle(edge, null, new Rect(7, height - 1 / dpi, width - 7, 1 / dpi));
-                    }
-                    dc.DrawRectangle(Signal, null, new Rect(0, 0, 3, height - 7));
-                    dc.DrawRectangle(Signal, null, new Rect(0, 0, 12, 2));
-                    Slash(dc, Signal, width - 12, height - 10, 2, 7, 3);
-                    Slash(dc, Signal, width - 8, height - 10, 2, 7, 3);
-                }
-                if (pages > 1)
-                {
-                    double margin = glass == null ? 8 : height * .5;
-                    double segment = (width - margin * 2 - 5) / pages;
-                    dc.DrawRectangle(Signal, null, new Rect(margin + page * segment, height - 1, segment, 1));
-                }
-                double left=10,mid=height/2,dy=Math.Min(8.5,height/4);
-                for(int i=first;i<end;i++){
-                    if(i!=first)dc.DrawRectangle(Line,null,new Rect(left,5,1,height-10));
-                    var c=cells[i];
-                    double y=c.B==null?mid:mid-dy, right=left+sizes[i]-8;
-                    DrawReading(dc,c.Top,new Point(left+8,(c.Shared?mid:y)-c.Top.Height/2),Signal);
-                    DrawReading(dc,c.A,new Point(right-c.A.Width,y-c.A.Height/2),White);
-                    if(c.B!=null){
-                        if(c.Bottom!=null)DrawReading(dc,c.Bottom,new Point(left+8,mid+dy-c.Bottom.Height/2),Signal);
-                        DrawReading(dc,c.B,new Point(right-c.B.Width,mid+dy-c.B.Height/2),White);
-                    }
-                    left+=sizes[i];
-                }
-            }
-        }
-
         private static LiquidBar SampleLens(int refraction, int edge, int dispersion, int highlight, int center, int relief)
         {
             if (sample == null || !sample.Matches(refraction, edge, dispersion, highlight, center, relief))
@@ -800,12 +640,10 @@ namespace Relay
         internal static DrawingImage Preview(List<KeyValuePair<string,string>> data, bool two, int opacity,
             bool liquid=false, int refraction=62, int edge=56, int dispersion=35, int highlight=72, int center=62, int relief=72){
             if(data.Count==0)return null;
-            var strip=new Strip(data,two,opacity,1,new Dictionary<string,double>());
+            var strip=new CompactMetrics(data,two,opacity,1,new Dictionary<string,double>(),desktop:false);
             var group=new DrawingGroup();
-            int n=Math.Min(6,strip.sizes.Count);
-            double width=24;
-            for(int i=0;i<n;++i)width+=strip.sizes[i];
-            using(var dc=group.Open())strip.Paint(dc,0,n,width,two?40:29,0,n<strip.sizes.Count?2:1,
+            int n=Math.Min(6,strip.Count);
+            using(var dc=group.Open())strip.Paint(dc,0,n,strip.Width(0,n),two?40:29,0,n<strip.Count?2:1,
                 liquid?SampleLens(refraction,edge,dispersion,highlight,center,relief):null);
             var img=new DrawingImage(group);img.Freeze();return img;
         }
@@ -820,18 +658,18 @@ namespace Relay
                 dc.PushTransform(new ScaleTransform(factor, factor));
                 if (paint == 1)
                 {
-                    dc.DrawRectangle(ColorBrush(0xe3181c20), null, new Rect(0, 0, w, 3));
-                    dc.DrawRectangle(ColorBrush(0x9effe338), null, new Rect(0, 0, w, 1));
+                    dc.DrawRectangle(CompactMetrics.ColorBrush(0xe3181c20), null, new Rect(0, 0, w, 3));
+                    dc.DrawRectangle(CompactMetrics.ColorBrush(0x9effe338), null, new Rect(0, 0, w, 1));
                     for (int i = 0; i < 7; i++)
                     {
-                        Slash(dc, Signal, 8 + 9 * i, 0, 5, 3, 2);
-                        Slash(dc, Signal, w - 68 + 9 * i, 0, 5, 3, 2);
+                        CompactMetrics.Slash(dc, 8 + 9 * i, 0, 5, 3, 2);
+                        CompactMetrics.Slash(dc, w - 68 + 9 * i, 0, 5, 3, 2);
                     }
                 }
                 else if (paint == 2)
                 {
-                    dc.DrawRectangle(ColorBrush(0x3710161c), null, new Rect(0, 0, w, h));
-                    dc.DrawRectangle(ColorBrush(0xbc545d64), null, new Rect(0, 0, w, 1));
+                    dc.DrawRectangle(CompactMetrics.ColorBrush(0x3710161c), null, new Rect(0, 0, w, h));
+                    dc.DrawRectangle(CompactMetrics.ColorBrush(0xbc545d64), null, new Rect(0, 0, w, 1));
                 }
                 if (bar) DrawData(dc, h);
                 else Backdrop(dc,w,h,Rect.Empty);
@@ -874,10 +712,8 @@ namespace Relay
         private void DrawData(DrawingContext dc, double h)
         {
             int rows = twoRows && h >= 36 ? 2 : 1;
-            var strip = new Strip(items, rows==2, opacity, dpi, widths);
-            var sizes=strip.sizes;
-            int columns=sizes.Count;
-            double total=strip.Total;
+            var strip = new CompactMetrics(items, rows==2, opacity, dpi, widths, desktop:false);
+            double total=strip.Width(0,strip.Count);
             Space gap = spaces[position == 0 ? 0 : spaces.Count - 1];
             for (int i = 0; i < spaces.Count; i++)
             {
@@ -886,20 +722,11 @@ namespace Relay
                 if (s.Width >= total + offset) { gap = s; break; }
             }
             double indent = Math.Max(0, Math.Min(offset, gap.Width - Math.Min(total, 150)));
-            double room = gap.Width - indent - 24;
-            var starts = new List<int> { 0 };
-            double used = 0;
-            for (int i = 0; i < columns; i++)
-            {
-                if (used > 0 && used + sizes[i] > room) { starts.Add(i); used = 0; }
-                used += sizes[i];
-            }
-            if (pages != starts.Count) { page = 0; nextPage = clock.ElapsedMilliseconds + 4000; }
-            pages = starts.Count;
-            starts.Add(columns);
+            var starts = strip.Breaks(gap.Width - indent);
+            if (pages != starts.Count - 1) { page = 0; nextPage = clock.ElapsedMilliseconds + 4000; }
+            pages = starts.Count - 1;
             int first = starts[page], end = starts[page + 1];
-            double width = 24;
-            for (int i = first; i < end; i++) width += sizes[i];
+            double width = strip.Width(first, end);
             double fit = Math.Min(1, (gap.Width - indent) / width);
             double x = position == 0 ? gap.Left + indent : gap.Right - indent - width * fit;
             double height = Math.Min(h - 4, rows == 1 ? 29 : 40);

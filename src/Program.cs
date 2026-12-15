@@ -314,7 +314,10 @@ namespace Relay
             if(page==12||page==5||page==3&&metricOwner==12)Navigate(page,true);
         }
         void UpdateMini(){
-            if(mini!=null)mini.Update(p.MiniItems.Select(k=>new KeyValuePair<string,string>(Metric.Index[k].Name,paused?"已暂停":Val(k))).ToList(),MiniBatteries(),paused);
+            if(mini==null)return;
+            var items=p.MiniCompact?ShortReadings(p.MiniItems):
+                p.MiniItems.Select(k=>new KeyValuePair<string,string>(Metric.Index[k].Name,paused?"已暂停":Val(k))).ToList();
+            mini.Update(items,MiniBatteries(),paused);
         }
         void Cleanup(){
             closing=true;peripheralTimer.Stop();weatherTimer.Stop();StopTerminal();timer.Stop();artTimer.Stop();StopAvatars();StopIsland();Save();
@@ -343,9 +346,17 @@ namespace Relay
                 bar.SetLauncher(p.LauncherOn&&nativeTerminal==null,ToggleLauncher,p.LauncherPosition,p.LauncherInset,LauncherMoved);
                 bar.SetLiquid(p.Liquid&&p.LiquidBar,p.Refraction,p.Edge,p.Dispersion,p.Highlight,p.LiveGlass,p.CenterPower,p.Relief*p.TaskbarContours/100);bar.Configure(p.BarOn,p.Position,p.Offset,p.DoubleRow,p.Opacity,p.Style,p.HideFull,p.GlassTransparency,BarBlur,p.GlassTone,p.TaskbarContours);UpdateBar();}
         }
+        List<KeyValuePair<string,string>> ShortReadings(List<string> keys){
+            return keys.Select(k=>new KeyValuePair<string,string>(Metric.Index[k].Short,paused?"Ⅱ":Val(k,true))).ToList();
+        }
+        List<KeyValuePair<string,string>> CompactReadings(List<PeripheralBattery> devices){
+            var data=ShortReadings(p.MiniItems);
+            AppendPeripheralReadings(data,devices,paused);
+            return data;
+        }
         List<KeyValuePair<string,string>> BarReadings(){
-            var data=p.Bar.Select(k=>new KeyValuePair<string,string>(Metric.Index[k].Short,paused?"Ⅱ":Metric.Index[k].Text(current,true))).ToList();
-            AppendPeripheralBar(data);
+            var data=ShortReadings(p.Bar);
+            AppendPeripheralReadings(data,BarBatteries(),paused);
             return data;
         }
         void UpdateBar(){if(bar!=null)bar.Update(BarReadings());}

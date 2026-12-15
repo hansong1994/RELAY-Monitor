@@ -46,6 +46,7 @@ namespace Relay
         private readonly SolidColorBrush ribbon = new SolidColorBrush(Color.FromRgb(19, 21, 22));
         private readonly Row[] rows = new Row[MaxRows + BatterySlots];
         private readonly UniformGrid table = new UniformGrid { Columns = 1, Margin = new Thickness(13, 3, 13, 5) };
+        private readonly CompactBand band = new CompactBand();
         private readonly TextBlock counter = Label("", 13, Ink, Din, true);
         private readonly DispatcherTimer timer = new DispatcherTimer(DispatcherPriority.Background);
         private readonly List<KeyValuePair<string, string>> data = new List<KeyValuePair<string, string>>();
@@ -55,7 +56,9 @@ namespace Relay
         private readonly HwndSourceHook hook;
         private int page, pages = 1, count, fixedRows, capacity = MaxRows + BatterySlots, frost=58, transparency=72;
         private int TotalRows { get { return data.Count + devices.Count; } }
-        private int TableHeight { get { return HeaderSize + (count == 0 ? 62 : count * RowSize + 8) + (pages > 1 ? 28 : 0); } }
+        private bool Compact { get { return settings.MiniCompact && TotalRows > 0; } }
+        private int TableHeight { get { return HeaderSize + (Compact ? CompactBand.BandHeight :
+            count == 0 ? 62 : count * RowSize + 8 + (pages > 1 ? 28 : 0)); } }
         private bool queued, moving, closed, paused;
 
         public Mini(Action showMain, Action hideMini, Action customize,Action settingsClick,Prefs prefs,History history,Artwork artwork,Action save,Brush logoInk)
@@ -105,6 +108,7 @@ namespace Relay
             empty.VerticalAlignment = VerticalAlignment.Center;
             content.Children.Add(empty);
             content.Children.Add(table);
+            content.Children.Add(band);
             for (int i = 0; i < rows.Length; i++)
             {
                 rows[i] = new Row(history);
@@ -483,7 +487,8 @@ namespace Relay
             transparency=amount;frost=blur;contours.Opacity=lens.SurveyActive?0:map/100d;
             hero.Visibility=art?Visibility.Visible:Visibility.Collapsed;
             controls.Visibility=art?Visibility.Collapsed:Visibility.Visible;
-            if(Math.Abs(Height-TableHeight)>.1)LayoutRows();
+            if(Math.Abs(Height-TableHeight)>.1 || Compact!=(band.Visibility==Visibility.Visible))LayoutRows();
+            else if(Compact)RenderPage();
             if(update&&new WindowInteropHelper(this).Handle!=IntPtr.Zero)Paint();
             RefreshLive();
             SyncExtras();
@@ -524,7 +529,7 @@ namespace Relay
             if (closed) return;
             this.paused = paused;
             int length = items == null ? 0 : items.Count;
-            bool changed = length != data.Count;
+            bool changed = length != data.Count || Compact != (band.Visibility == Visibility.Visible);
             for (int i = 0; !changed && i < length; i++) changed = items[i].Key != data[i].Key;
             data.Clear();
             if (items != null) data.AddRange(items);
@@ -538,6 +543,19 @@ namespace Relay
 
         private void LayoutRows()
         {
+            // The data band also serves as the page indicator. Keep its height
+            // constant when peripherals connect or the selected metrics change.
+            band.Visibility = Compact ? Visibility.Visible : Visibility.Collapsed;
+            contours.Visibility = Compact ? Visibility.Collapsed : Visibility.Visible;
+            if (Compact)
+            {
+                pager.Visibility = table.Visibility = empty.Visibility = Visibility.Collapsed;
+                Height = TableHeight;
+                RenderPage();
+                RunTimer();
+                FitLater();
+                return;
+            }
             // Leave up to three devices visible at the bottom of every page.
             // On very short displays, or with many devices, paginate all rows.
             int available = Math.Min(capacity, MaxRows + Math.Min(BatterySlots, devices.Count));
@@ -571,6 +589,19 @@ namespace Relay
 
         private void RenderPage()
         {
+            if (Compact)
+            {
+                var readings = new List<KeyValuePair<string,string>>(data);
+                Main.AppendPeripheralReadings(readings,devices,paused);
+                int total = band.Refresh(readings,settings,page);
+                if (pages != total)
+                {
+                    pages = total;
+                    page = Math.Min(page,pages-1);
+                    RunTimer();
+                }
+                return;
+            }
             int scrolling = TotalRows - fixedRows;
             int first = page * scrolling / pages, end = (page + 1) * scrolling / pages;
             string text = (page + 1).ToString("00") + "   /   " + pages.ToString("00");

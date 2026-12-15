@@ -23,6 +23,7 @@ namespace Relay
             var texture=new Contours();
             var area=GridOf("*");area.ClipToBounds=true;
             Add(area,paper);Add(area,texture);Add(area,Pad(fields,13,4,13,5));Add(stack,area);
+            var band=p.MiniCompact?Add(area,new Mini.CompactBand()):null;
             // Reserve one of the two tiny settings-hub slots for a performance
             // reading. The larger desktop preview can show additional device rows.
             int slots=limit==Mini.MaxRows?limit+Mini.BatterySlots:limit;
@@ -31,9 +32,19 @@ namespace Relay
             int lastCount=-1, lastMetrics=-1;
             Action refreshRows=delegate{
                 var devices=MiniBatteries();
+                if(summary!=null)summary.Text="已选 "+p.MiniItems.Count+" 项"+(devices.Count>0?"  ·  "+devices.Count+" 台外设":"");
+                if(band!=null){
+                    bool any=p.MiniItems.Count+devices.Count>0;
+                    band.Visibility=any?Visibility.Visible:Visibility.Collapsed;
+                    fields.Visibility=texture.Visibility=any?Visibility.Collapsed:Visibility.Visible;
+                    if(any){
+                        int pages=band.Refresh(CompactReadings(devices),p,0);
+                        if(summary!=null&&pages>1)summary.Text+="  ·  预览 1/"+pages;
+                        return;
+                    }
+                }
                 int shown=Math.Min(devices.Count,slots-(p.MiniItems.Count>0?1:0));
                 int metrics=Math.Min(p.MiniItems.Count,Math.Min(limit,slots-shown));
-                if(summary!=null)summary.Text="已选 "+p.MiniItems.Count+" 项"+(devices.Count>0?"  ·  "+devices.Count+" 台外设":"");
                 if(lastCount!=shown || lastMetrics!=metrics){
                     lastCount=shown;lastMetrics=metrics;
                     fields.Children.Clear();
@@ -51,7 +62,7 @@ namespace Relay
                 for(int i=0;i<metrics;i++)numbers[i].Text=paused?"已暂停":Val(p.MiniItems[i]);
                 for(int i=0;i<shown;i++)readings[i].Refresh(devices[i],paused);
             };
-            refreshRows();Watch(refreshRows);
+            Watch(refreshRows);
             var frame=Box(Ghost,stack);frame.Width=Mini.ArtWidth;
             frame.CornerRadius=new CornerRadius(14);
             frame.SizeChanged+=delegate{frame.Clip=new RectangleGeometry(new Rect(0,0,frame.ActualWidth,frame.ActualHeight),14,14);};
@@ -60,6 +71,7 @@ namespace Relay
                 textHeader.Visibility=p.WidgetArt?Visibility.Collapsed:Visibility.Visible;
                 paper.Opacity=.98-.0054*p.WidgetTransparency;
                 texture.Opacity=p.MapDensity*.01;
+                refreshRows();
             };
             refresh();if(onMaterial!=null)onMaterial(refresh);
             return frame;
@@ -96,7 +108,8 @@ namespace Relay
             Add(meter,state);Add(meter,Row(power,Pad(Btn("编辑显示指标  →",()=>OpenMetrics(12),White,Ink,32,10),8)),1);
             Add(demo,Pad(meter,16,0,16));
             Add(demo,Pad(Line(),16,0,16));
-            var hint=T("拖动可一起移动，双击监视器打开总览。可用滚轮翻页。",13,Muted);
+            var hint=T(p.MiniCompact?"在「选择指标」中点「任务栏同款」可快速配齐四列。多页时每 6 秒切换，悬停暂停，也可用滚轮翻页。":
+                "拖动可一起移动，双击监视器打开总览。可用滚轮翻页。",13,Muted);
             hint.TextWrapping=TextWrapping.Wrap;hint.LineHeight=22;
             Add(demo,Pad(hint,16,10,16,10));
             var left=Stack();Add(columns,left);Add(left,PanelOf(demo,false,0));
@@ -125,6 +138,15 @@ namespace Relay
             var tools=Stack();
             var glass=ActionBtn("\uE790","折射设置",()=>OpenOptics(12));
             Add(tools,Topline("窗口外观","MATERIAL",glass));
+            var layout=Options(new[]{"纵向曲线","横向数据条"},p.MiniCompact?1:0,i=>{
+                bool compact=i==1;
+                if(compact==p.MiniCompact)return;
+                p.MiniCompact=compact;
+                WidgetMaterial();UpdateMini();Changed();Navigate(12,true);
+            });
+            foreach(Button option in ((StackPanel)layout).Children)
+                AutomationProperties.SetName(option,(string)option.Content);
+            Add(tools,SettingRow("窗口布局",layout,null,42));
             Action update=delegate{WidgetMaterial();paint();tiles.Configure(MiniPaper());blur.Radius=p.WidgetBlur*.16;Changed();};
             Action<string,int,Action<int>> dial=(name,value,set)=>{
                 var control=Slide(value,0,100,1," %",v=>{set(v);update();},168);

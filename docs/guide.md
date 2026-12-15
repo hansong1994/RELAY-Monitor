@@ -1,4 +1,4 @@
-# RELAY 界标 2.16.0 · Win10 兼容测试版使用指南
+# RELAY 界标使用指南
 
 [返回项目首页](../README.md) · [Windows 10 兼容说明](windows10.md) · [联网和本地数据](privacy.md)
 
@@ -8,7 +8,7 @@ RELAY 是一款采用《明日方舟：终末地》美术风格的非官方 Wind
 
 ## 安装与首次启动
 
-本兼容测试版面向 Windows 10 22H2 x64 与 Windows 11 x64，需 .NET Framework 4.8 或更高版本。安装包支持离线安装。Windows 10 实机表现仍待验证。Windows 11 用户也可以选择 [2.15.2 正式版](https://github.com/hansong1994/RELAY-Monitor/releases/tag/v2.15.2)。
+下方下载链接对应 2.16.0 兼容测试版，后续功能标有起始版本。兼容测试版面向 Windows 10 22H2 x64 与 Windows 11 x64，需 .NET Framework 4.8 或更高版本。安装包支持离线安装。Windows 10 实机表现仍待验证。Windows 11 用户也可以选择 [2.15.2 正式版](https://github.com/hansong1994/RELAY-Monitor/releases/tag/v2.15.2)。
 
 1. 下载 [Relay-Setup-2.16.0-x64.exe](https://github.com/hansong1994/RELAY-Monitor/releases/download/v2.16.0/Relay-Setup-2.16.0-x64.exe) 及其 [SHA-256 校验文件](https://github.com/hansong1994/RELAY-Monitor/releases/download/v2.16.0/Relay-Setup-2.16.0-x64.exe.sha256.txt)。此版本安装包未签名，Windows 可能显示「未知发布者」。请确认下载来源，并在下载目录用 PowerShell 核对 SHA-256。若结果与同版本安装包配套的校验值不一致，请勿运行。
 
@@ -46,7 +46,8 @@ RELAY 是一款采用《明日方舟：终末地》美术风格的非官方 Wind
 ### 桌面工具与天气
 
 - **移动与置顶。** 拖动 MINI 的插画或数据行移动整组工具。默认情况下，其他窗口可以盖住它。点击图钉可切换置顶。
-- **多个指标。** MINI 每页最多显示 8 项，超过后每 6 秒翻页。鼠标悬停可暂停翻页，也能用滚轮手动翻页。
+- **横向数据条（2.18.0 起）**　在「桌面工具 → 窗口布局」切换「纵向曲线」或「横向数据条」，保留原有指标、插画构图和外设选择。想同时查看 CPU、GPU、网速和 RAM／DISK，点「选择指标 → 任务栏同款」即可替换 MINI 的指标。任务栏的实际配置不受影响。
+- **多个指标。** 纵向布局每页最多显示 8 个性能指标，横向布局在插画下方最多放 4 列双行数据。空间不足时每 6 秒翻页。鼠标悬停可暂停翻页，也能用滚轮手动翻页。
 - **附加工具。** 时间、日期、天气、便笺都能单独开关，隐藏 MINI 时一起收起。点击便笺编辑，按 **Ctrl + Enter** 或 **Esc** 收起。便笺以明文保存在本机配置中。
 - **天气位置。** 点击天气卡或「天气设置」，可手动搜索城市、仅用 Windows 定位，或选「自动定位 + IP 备用」。后者会在系统定位失败时通过 IPWho 估算出口城市。代理或 VPN 可能影响结果。天气和灵动岛共用城市，每 20 分钟向 Open-Meteo 请求天气，使用保留一位小数的经纬度。选「关闭天气」停止自动刷新。
 

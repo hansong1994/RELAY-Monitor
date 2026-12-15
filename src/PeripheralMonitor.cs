@@ -90,9 +90,9 @@ namespace Relay
         List<PeripheralBattery> BarBatteries(){return p.PeripheralBar?ForSurface(OnBar):new List<PeripheralBattery>();}
         List<PeripheralBattery> IslandBatteries(){return ForSurface(OnIsland);}
 
-        void AppendPeripheralBar(List<KeyValuePair<string,string>> data)
+        internal static void AppendPeripheralReadings(List<KeyValuePair<string,string>> data,
+            List<PeripheralBattery> entries,bool paused)
         {
-            var entries=BarBatteries();
             var numbers=new Dictionary<string,int>();
             foreach(var device in entries)
             {

@@ -149,7 +149,7 @@ namespace Relay
             string effects="透明度 毛玻璃 液态玻璃 模糊 磨砂 等高线";
             var miniSettings=new[]{
                 new SettingEntry("显示指标",p.MiniItems.Count+" 项","\uE9E9",metrics,()=>OpenMetrics(12)),
-                new SettingEntry("外观与位置","磨砂 · 置顶","\uE790",effects+" 重置位置 背景开关 开关 显示 隐藏 窗口",()=>GoToSection(12,"widget")),
+                new SettingEntry("外观与位置",p.MiniCompact?"横向数据条":"纵向曲线","\uE790",effects+" 重置位置 背景开关 开关 显示 隐藏 窗口布局 横向数据条 纵向曲线 双行 任务栏同款 置顶",()=>GoToSection(12,"widget")),
                 new SettingEntry("背景插画","图库 · 构图","\uE91B","图片 调整 裁剪 缩放 本地 版本",OpenGallery)
             };
             var barSettings=new[]{
@@ -212,7 +212,7 @@ namespace Relay
             wrap.Unloaded+=delegate{root.SizeChanged-=resizing;};
             resize();
             string[][] descriptions={
-                new[]{"选择桌面小窗中的指标","透明度、磨砂、等高线、置顶与重置位置","更换桌面工具和总览的背景，调整构图"},
+                new[]{"选择桌面小窗中的指标","纵向曲线、横向数据条、透明度、磨砂、等高线、置顶与重置位置","更换桌面工具和总览的背景，调整构图"},
                 new[]{"选择任务栏数据条中的指标","单行或双行、排序、位置、数据条透明度与全屏隐藏","整条任务栏的样式、透明度、模糊和等高线"},
                 new[]{"选择项目、排序与每项停留时间","顶部间距、大小、底色浓度、磨砂与全屏隐藏","选择干员、导入本地头像、调整取景与自动更新"},
                 new[]{"系统图标排序与悬浮按钮位置","菜单占比、背景透明度、磨砂程度和 Windows 账户头像","地图上的应用数量和十个快捷入口"}

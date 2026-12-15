@@ -23,7 +23,7 @@ namespace Relay
                 foreach (var item in DescendantsOf<T>(VisualTreeHelper.GetChild(parent, i))) yield return item;
         }
 
-        void PageCheck(int id, Size size)
+        void PageCheck(int id, Size size, string suffix = "")
         {
             Navigate(id);
             for (int i = 0; i < 3; i++)
@@ -61,11 +61,17 @@ namespace Relay
                 }
                 else CompatibilityTests.Require(BarBlur == 24, "preserve Windows 11 radius");
             }
-            var bitmap = new RenderTargetBitmap((int)size.Width, (int)size.Height, 96, 96, PixelFormats.Pbgra32);
-            bitmap.Render(root);
+            SavePreview(root, size, "page-" + id + suffix);
+        }
+
+        static void SavePreview(Visual view, Size size, string name, int scale = 1)
+        {
+            var bitmap = new RenderTargetBitmap((int)size.Width * scale, (int)size.Height * scale,
+                96 * scale, 96 * scale, PixelFormats.Pbgra32);
+            bitmap.Render(view);
             var encoder = new PngBitmapEncoder();
             encoder.Frames.Add(BitmapFrame.Create(bitmap));
-            string path = PlatformSupport.Build + "-page-" + id + ".png";
+            string path = PlatformSupport.Build + "-" + name + ".png";
             using (var output = File.Create(path)) encoder.Save(output);
         }
 
@@ -109,6 +115,117 @@ namespace Relay
             PageCheck(10,size);
         }
 
+        void ClickCheckButton(string name)
+        {
+            var button = DescendantsOf<Button>(body).Single(x => AutomationProperties.GetName(x) == name);
+            button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        }
+
+        void CheckCompactMini(Size size)
+        {
+            var previous = p.MiniItems.ToArray();
+            p.Bar = new List<string> { "ram" };
+            p.PeripheralMini = false;
+            current.Values["cpu"] = 2; current.Values["cpuTemp"] = 41;
+            current.Values["gpu"] = 70; current.Values["gpuTemp"] = 37;
+            current.Values["down"] = 78.9 * 1024; current.Values["up"] = 51.2 * 1024;
+            current.Values["ram"] = 48; current.Values["busyDisk"] = 1;
+            current.Info["busyDrive"] = "C:";
+            // Re-enabling a metric appends it at the end. Reunite partners on
+            // the band without mutating the list used by the vertical view.
+            var shuffled = ShortReadings("gpuTemp ram up cpuTemp down gpu busyDisk cpu".Split(' ').ToList());
+            var original = shuffled.ToArray();
+            foreach (double dpi in new[] { 1.0, 1.25, 1.5, 2.0 })
+            {
+                var widths = new Dictionary<string, double>();
+                var strip = new CompactMetrics(shuffled, true, 42, dpi, widths);
+                CompatibilityTests.Require(shuffled.SequenceEqual(original) && strip.Count == 4 &&
+                    new[] { "CPU|CPU温", "GPU|GPU温", "RAM|DISK", "↓|↑" }.All(widths.ContainsKey) &&
+                    strip.Pages(Mini.ArtWidth) == 1, "compact pairs at scale " + dpi);
+                var single = ShortReadings(new List<string> { "cpuTemp" });
+                single.Add(new KeyValuePair<string, string>("耳机", "84%"));
+                CompatibilityTests.Require(new CompactMetrics(single, true, 42, dpi, widths).Count == 2,
+                    "keep lone CPU temperature separate from peripherals");
+            }
+            PageCheck(12, size, "-before");
+            ClickCheckButton("横向数据条");
+            CompatibilityTests.Require(p.MiniCompact && p.MiniItems.SequenceEqual(previous), "keep selected MINI metrics");
+            OpenMetrics(12);
+            PageCheck(3, size);
+            ClickCheckButton("任务栏同款");
+            CompatibilityTests.Require(p.Save(), "save compact layout");
+            var saved = Prefs.Load();
+            CompatibilityTests.Require(saved.MiniCompact && saved.MiniItems.SequenceEqual(Prefs.Defaults(true)) &&
+                saved.Bar.SequenceEqual(new[] { "ram" }), "compact preset independent of taskbar");
+            PageCheck(5, size, "-compact");
+            PageCheck(12, size, "-compact");
+
+            // Exercise the real, unshown widget. No shell window or live sensor is needed.
+            mini = new Mini(delegate {}, delegate {}, delegate {}, delegate {}, p, history, artwork, Changed, logoInk);
+            try
+            {
+                WidgetMaterial();
+                UpdateMini();
+                CheckMiniFrame("mini-compact", 1);
+                p.PeripheralMini = true;
+                UpdateMini();
+                mini.AdvanceForTest();
+                CheckMiniFrame("mini-peripherals", 2, 1);
+                // An unpaired RAM reading fits between CPU and GPU. Do not
+                // move a peripheral into the gap or select a disk implicitly.
+                p.MiniItems = "cpu cpuTemp ram gpu gpuTemp down up".Split(' ').ToList();
+                UpdateMini();
+                CheckMiniFrame("mini-seven", 2);
+                mini.AdvanceForTest();
+                UpdateMini();
+                mini.CheckCompactPage(2, 1);
+                p.MiniItems = saved.MiniItems.ToList();
+                p.PeripheralMini = false;
+                p.WidgetArt = false;
+                WidgetMaterial();
+                UpdateMini();
+                CheckMiniFrame("mini-no-art", 1);
+                p.MiniItems.Clear();
+                UpdateMini();
+                mini.CheckCompactPage(0);
+                p.PeripheralMini = true;
+                UpdateMini();
+                mini.CheckCompactPage(1);
+                p.MiniItems = saved.MiniItems.ToList();
+                UpdateMini();
+                ClickCheckButton("纵向曲线");
+                CompatibilityTests.Require(!p.MiniCompact && mini.Height > Mini.ArtHeight + 46 &&
+                    p.MiniItems.SequenceEqual(saved.MiniItems), "restore MINI curves without dropping metrics");
+            }
+            finally { mini.Close(); mini = null; }
+        }
+
+        void CheckMiniFrame(string name, int pageCount, int index = 0)
+        {
+            CompatibilityTests.Require(!mini.IsVisible && mini.Width == Mini.ArtWidth &&
+                mini.Height == (p.WidgetArt ? Mini.ArtHeight : 36) + 46, name + " dimensions");
+            mini.CheckCompactPage(pageCount,index);
+            var frame = (FrameworkElement)mini.Content;
+            var size = new Size(mini.Width, mini.Height);
+            frame.Measure(size);
+            frame.Arrange(new Rect(size));
+            frame.UpdateLayout();
+            var strip = DescendantsOf<Mini.CompactBand>(frame).Single();
+            var image = DescendantsOf<Image>(strip).Single();
+            var readings = AutomationProperties.GetName(image);
+            CompatibilityTests.Require(image.Source != null && readings.Contains("CPU温 41°C") &&
+                readings.Contains("GPU 70%") && readings.Contains("↓ 78.9K/s") &&
+                readings.Contains("DISK C: 1%") == p.MiniItems.Contains("busyDisk") &&
+                readings.Contains("数位板 —") == p.PeripheralMini, name + " compact metrics and wired tablet");
+            CompatibilityTests.Require(strip.ActualWidth > 0 && strip.ActualHeight > 0 &&
+                Math.Abs(strip.TransformToAncestor(frame).Transform(new Point()).Y + strip.ActualHeight - size.Height) < 1,
+                name + " strip below header");
+            // Simulate the 14-DIP region normally applied by DesktopLayer to the HWND.
+            frame.Clip = new RectangleGeometry(new Rect(size), 14, 14);
+            SavePreview(frame, size, name, 2);
+            frame.Clip = null;
+        }
+
         internal void CheckSettings()
         {
             catalog = new List<StartApp>();
@@ -132,8 +249,28 @@ namespace Relay
             CompatibilityTests.Require(saved.TerminalBlur == 51 && saved.TerminalTransparency == 60 &&
                 saved.WidgetBlur == 50 && saved.WidgetTransparency == 74 && !saved.LiveGlass &&
                 saved.GlassBlur == 24 && saved.Win10TaskbarBlur == (PlatformSupport.IsWindows10 ? (bool?)true : null), "independent glass settings");
-            CheckPeripheralSettings(PlatformSupport.IsWindows10?new Size(895,645):size);
-            Console.WriteLine("PASS   build {0}: 11 WPF pages, battery routing and settings round trip", PlatformSupport.Build);
+            var viewport = PlatformSupport.IsWindows10 ? new Size(895,645) : size;
+            CheckPeripheralSettings(viewport);
+            CheckCompactMini(viewport);
+            Console.WriteLine("PASS   build {0}: 12 WPF pages, both MINI layouts, battery routing and settings round trip", PlatformSupport.Build);
+        }
+    }
+
+    internal sealed partial class Mini
+    {
+        internal void AdvanceForTest() { Step(1); }
+        internal void CheckCompactPage(int expected, int index = 0)
+        {
+            if (expected == 0)
+            {
+                CompatibilityTests.Require(empty.Visibility == Visibility.Visible && band.Visibility == Visibility.Collapsed,
+                    "show the metric chooser when MINI has no data");
+                return;
+            }
+            CompatibilityTests.Require(pages == expected && table.Visibility == Visibility.Collapsed &&
+                pager.Visibility == Visibility.Collapsed && band.Visibility == Visibility.Visible,
+                "compact pages without vertical rows or footer, expected " + expected + ", got " + pages);
+            CompatibilityTests.Require(page == index, "page after device change");
         }
     }
 
