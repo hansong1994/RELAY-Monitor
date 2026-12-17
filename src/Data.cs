@@ -181,7 +181,7 @@ namespace Relay
         public Dictionary<string,int> TerminalRuns=new Dictionary<string,int>();
         public List<string> MenuPins=DefaultPins();
         public static List<string> DefaultPins(){return new List<string>("desktop downloads docs pictures trash calc notepad tasks audio network".Split(' '));}
-        public bool Rank=true, BarOn=true, DoubleRow=true, HideFull=true, Top, TrayClose=true, ShowBanner=true, MiniOn=true;
+        public bool Rank=true, BarOn=true, BarAllScreens=true, DoubleRow=true, HideFull=true, Top, TrayClose=true, ShowBanner=true, MiniOn=true;
         public int Position=0, Offset=0, Opacity=42, Style=6, Interval=1000, Range=60;
         public int GlassTransparency=76,GlassBlur=32,GlassTone=0, MapDensity=52, WidgetTransparency=58, WidgetBlur=96;
         public bool? Win10TaskbarBlur;

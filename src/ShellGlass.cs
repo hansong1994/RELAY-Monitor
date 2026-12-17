@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
 using System.Reflection;
@@ -56,23 +57,46 @@ namespace Relay
         }
         readonly AutoResetEvent wake=new AutoResetEvent(false);
         readonly object gate=new object();
+        // All XAML taskbars share one service in Explorer. The UI replaces
+        // requests atomically; only the worker mutates retry times and status.
+        sealed class Request
+        {
+            internal readonly int Transparency,Blur,Tone;
+            internal volatile string Status;
+            internal long Due;
+            internal Request(int transparency,int blur,int tone,string status){
+                Transparency=transparency;Blur=blur;Tone=tone;Status=status;
+            }
+        }
+        readonly Dictionary<IntPtr,Request> targets=new Dictionary<IntPtr,Request>();
+        readonly HashSet<IntPtr> applied=new HashSet<IntPtr>();
+        readonly Stopwatch clock=Stopwatch.StartNew();
         Thread thread;
-        IntPtr target,connected;
-        int transparency,blur,tone,serial;
+        IntPtr connected;
         bool stop,owns;
         ITaskbarAppearanceService api;
-        internal volatile string Status="";
+        internal string GetStatus(IntPtr taskbar){
+            lock(gate){
+                Request current;
+                return targets.TryGetValue(taskbar,out current)?current.Status:"";
+            }
+        }
+        internal void Remove(IntPtr taskbar){
+            lock(gate){
+                if(!stop&&targets.Remove(taskbar))wake.Set();
+            }
+        }
         internal void Set(IntPtr taskbar,int amount,int radius,int color,bool force=false){
             // The classic taskbar can also host XAML children (e.g. search).
             // Never load or start the Windows 11 material service on Windows 10.
-            if(!PlatformSupport.IsWindows11)return;
+            if(!PlatformSupport.IsWindows11||taskbar==IntPtr.Zero)return;
             lock(gate){
                 if(stop)return;
-                if(target==taskbar&&transparency==amount&&blur==radius&&tone==color&&!force)return;
-                if(target==IntPtr.Zero&&taskbar!=IntPtr.Zero)Status="正在连接任务栏";
-                target=taskbar; transparency=amount;blur=radius;tone=color;serial++;
+                Request current;
+                if(targets.TryGetValue(taskbar,out current)&&!force&&current.Transparency==amount&&
+                   current.Blur==radius&&current.Tone==color)return;
+                targets[taskbar]=new Request(amount,radius,color,current==null?"正在连接任务栏":current.Status);
                 if(thread==null){
-                    if(target==IntPtr.Zero)return;
                     thread=new Thread(Worker){Name="RELAY Taskbar Material",IsBackground=true};
                     thread.SetApartmentState(ApartmentState.MTA);
                     thread.Start();
@@ -80,9 +104,9 @@ namespace Relay
                 wake.Set();
             }
         }
-        void Detach(){
+        void Detach(bool restore=true){
             if(api!=null){
-                try{if(owns&&connected==FindWindow("Shell_TrayWnd",null))api.RestoreAllTaskbarsToDefault();}catch{}
+                try{if(restore&&owns&&connected==FindWindow("Shell_TrayWnd",null))api.RestoreAllTaskbarsToDefault();}catch{}
                 try{Marshal.FinalReleaseComObject(api);}catch{}
             }
             api=null;owns=false;connected=IntPtr.Zero;
@@ -105,48 +129,117 @@ namespace Relay
             }
             return active;
         }
-        bool Connect(IntPtr window){
-            if(window==IntPtr.Zero||window!=FindWindow("Shell_TrayWnd",null))return false;
-            if(OtherManager()){Status="其他任务栏美化程序正在运行";return false;}
+        string Connect(IntPtr window){
+            if(window==IntPtr.Zero||window!=FindWindow("Shell_TrayWnd",null)||!TaskbarWindows.IsTray(window))
+                return "等待系统任务栏";
+            if(OtherManager())return "其他任务栏美化程序正在运行";
             Guid iid=typeof(ITaskbarAppearanceService).GUID;
             IntPtr raw;
             Require(AppearanceComponent()(window,ref iid,out raw));
-            if(raw==IntPtr.Zero)return false;
+            if(raw==IntPtr.Zero)return "正在连接任务栏";
             try{api=(ITaskbarAppearanceService)Marshal.GetTypedObjectForIUnknown(raw,typeof(ITaskbarAppearanceService));}
             finally{Marshal.Release(raw);}
             connected=window;
             using(var me=Process.GetCurrentProcess())Require(api.RestoreAllTaskbarsToDefaultWhenProcessDies((uint)me.Id));
             owns=true;
-            return true;
+            return null;
+        }
+        static string Error(Exception e){
+            return e is InvalidDataException?"任务栏组件完整性校验失败":"毛玻璃不可用  0x"+e.HResult.ToString("X8");
+        }
+        static bool Disconnected(Exception e){
+            switch(unchecked((uint)e.HResult)){
+                case 0x80010108: // RPC_E_DISCONNECTED
+                case 0x80010007: // RPC_E_SERVER_DIED
+                case 0x80010012: // RPC_E_SERVER_DIED_DNE
+                case 0x800706BA: // RPC_S_SERVER_UNAVAILABLE
+                case 0x800706BE: // RPC_S_CALL_FAILED
+                    return true;
+                default:return e is InvalidComObjectException;
+            }
+        }
+        void Apply(IntPtr window,Request request){
+            uint color=Tint(request.Transparency,request.Tone,request.Tone==0&&LightTheme());
+            if(request.Blur==0)Require(api.SetTaskbarAppearance(window,1,color));
+            else Require(api.SetTaskbarBlur(window,color,request.Blur/3f));
+            Require(api.SetTaskbarBorderVisibility(window,false));
+            request.Status="毛玻璃  "+request.Transparency+"%  /  "+request.Blur+" px";
+        }
+        long RestoreRemoved(Dictionary<IntPtr,Request> snapshot){
+            long next=long.MaxValue;
+            foreach(var window in new List<IntPtr>(applied)){
+                if(snapshot.ContainsKey(window))continue;
+                if(TaskbarWindows.IsTray(window)){
+                    // The component restores fill and border separately.
+                    try{
+                        Require(api.ReturnTaskbarToDefaultAppearance(window));
+                        Require(api.SetTaskbarBorderVisibility(window,true));
+                    }catch(Exception e){
+                        if(Disconnected(e))throw;
+                        next=clock.ElapsedMilliseconds+3000;
+                        continue;
+                    }
+                }
+                applied.Remove(window);
+            }
+            return next;
+        }
+        long Update(IntPtr window,Request request,bool reconnected){
+            if(!reconnected&&request.Due>clock.ElapsedMilliseconds)return request.Due;
+            lock(gate){
+                Request latest;
+                if(stop||!targets.TryGetValue(window,out latest)||latest!=request)return long.MaxValue;
+            }
+            if(!TaskbarWindows.IsTray(window)){
+                request.Status="等待系统任务栏";
+                request.Due=clock.ElapsedMilliseconds+1500;
+            }else{
+                try{
+                    applied.Add(window);
+                    Apply(window,request);
+                    // Each new XAML tree may still be attaching its brushes,
+                    // even when Explorer has acknowledged our first request.
+                    request.Due=reconnected||request.Due==0?clock.ElapsedMilliseconds+680:long.MaxValue;
+                }catch(Exception e){
+                    // Retry only this monitor unless the shared RPC connection died.
+                    if(Disconnected(e))throw;
+                    request.Status=Error(e);
+                    request.Due=clock.ElapsedMilliseconds+5000;
+                }
+            }
+            return request.Due;
         }
         void Worker(){
-            int retry=-1;
+            int retry=Timeout.Infinite;
             try{
                 for(;;){
                     wake.WaitOne(retry);
-                    IntPtr window;int alpha,radius,color,revision;
+                    Dictionary<IntPtr,Request> snapshot;
                     lock(gate){
                         if(stop)return;
-                        window=target;alpha=transparency;radius=blur;color=tone;revision=serial;
+                        snapshot=new Dictionary<IntPtr,Request>(targets);
                     }
-                    retry=-1;
-                    if(connected!=window)Detach();
-                    if(window==IntPtr.Zero){Status="";continue;}
+                    retry=Timeout.Infinite;
+                    if(snapshot.Count==0){Detach();applied.Clear();continue;}
                     try{
+                        IntPtr primary=FindWindow("Shell_TrayWnd",null);
+                        if(connected!=primary)Detach(false);
                         bool first=api==null;
-                        if(first&&!Connect(window)){retry=15000;continue;}
-                        lock(gate){if(stop)return;if(serial!=revision)continue;}
-                        uint abgr=Tint(alpha,color,color==0&&LightTheme());
-                        if(radius==0)Require(api.SetTaskbarAppearance(window,1,abgr));
-                        else Require(api.SetTaskbarBlur(window,abgr,radius/3f));
-                        Require(api.SetTaskbarBorderVisibility(window,false));
-                        Status="毛玻璃  "+alpha+"%  /  "+radius+" px";
-                        // The shell can still be attaching XAML elements on initial activation.
-                        if(first)retry=680;
+                        if(first){
+                            string error=Connect(primary);
+                            if(error!=null){
+                                foreach(var request in snapshot.Values)request.Status=error;
+                                retry=primary==IntPtr.Zero?1500:15000;
+                                continue;
+                            }
+                        }
+                        long next=RestoreRemoved(snapshot);
+                        foreach(var pair in snapshot)next=Math.Min(next,Update(pair.Key,pair.Value,first));
+                        if(next!=long.MaxValue)retry=(int)Math.Max(0,next-clock.ElapsedMilliseconds);
                         Thread.Sleep(30);
                     }catch(Exception e){
-                        Detach();
-                        Status=e is InvalidDataException?"任务栏组件完整性校验失败":"毛玻璃不可用  0x"+e.HResult.ToString("X8");
+                        Detach(false);
+                        foreach(var request in snapshot.Values)request.Status=Error(e);
                         retry=20000;
                     }
                 }

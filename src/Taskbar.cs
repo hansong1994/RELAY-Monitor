@@ -15,12 +15,13 @@ namespace Relay
 {
     // All Explorer access stays out of process. The display surface belongs to Relay.
     // Its pixels are transparent to mouse input, including right-clicks on empty space.
-    internal sealed class Taskbar : IDisposable
+    internal sealed partial class Taskbar : IDisposable
     {
         private readonly Dispatcher ui = Dispatcher.CurrentDispatcher;
         private readonly DispatcherTimer timer;
         private readonly Stopwatch clock = Stopwatch.StartNew();
-        private readonly ShellGlass material = new ShellGlass();
+        private readonly ShellGlass material;
+        private readonly IntPtr secondary;
         private LiquidBar liquid;
         private LiveBar scene;
         private bool liveRequested, reducedBlur;
@@ -37,7 +38,7 @@ namespace Relay
         private int position, offset, opacity, style, lastPaint = -1;
         private int generation, failedScans, page, pages = 1, nativeStyle;
         private long nextScan, nextPage, nextNative, nextReshow;
-        private double dpi;
+        private double dpi, drawnScale;
         private Rectangle taskRect;
         private IntPtr tray, foreground;
         private bool xaml, accentFailed, hasOriginal, otherManager;
@@ -58,8 +59,10 @@ namespace Relay
         private readonly Dictionary<string, double> widths = new Dictionary<string, double>();
         public string Status { get; private set; }
 
-        public Taskbar(Action showMain)
+        internal Taskbar(ShellGlass service, IntPtr secondaryWindow)
         {
+            material = service;
+            secondary = secondaryWindow;
             Status = "已关闭";
             timer = new DispatcherTimer(DispatcherPriority.Background, ui);
             timer.Interval = TimeSpan.FromMilliseconds(320);
@@ -172,7 +175,7 @@ namespace Relay
             }
             this.transparency=transparency;this.blur=blur;this.tone=tone;
             texture=style==0?0:Math.Max(0,Math.Min(100,contours));
-            if(style!=6){EndScene(false);material.Set(IntPtr.Zero,0,0,0);}
+            if(style!=6){EndScene(false);material.Remove(tray);}
             if (this.style != style) { RestoreAccent(); accentFailed = false; }
             if (this.twoRows != twoRows || this.position != position || this.offset != offset || enabled != visible)
                 RestartPages();
@@ -230,12 +233,13 @@ namespace Relay
         {
             launchState = null;
             if (!enabled && style == 0 && onLaunch == null) { ReleaseSurface(); Status = "已关闭"; return; }
-            IntPtr found = FindWindow("Shell_TrayWnd", null);
+            IntPtr found = secondary == IntPtr.Zero ? TaskbarWindows.Primary() :
+                TaskbarWindows.IsTray(secondary) ? secondary : IntPtr.Zero;
             Rectangle rc;
             if (found == IntPtr.Zero || !GetWindowRect(found, out rc) || !IsWindowVisible(found))
             {
                 Hide();
-                material.Set(IntPtr.Zero,0,0,0);
+                material.Remove(tray);
                 if (found != tray) { RestoreAccent(); tray = IntPtr.Zero; }
                 Status = "等待系统任务栏";
                 return;
@@ -244,12 +248,22 @@ namespace Relay
             if (found != tray)
             {
                 EndScene(false);
+                material.Remove(tray);
                 RestoreAccent();
                 tray = found;
                 accentFailed = false;
                 nextManagerCheck = 0;
-                xaml = PlatformSupport.IsWindows11 && HasXaml(tray);
                 taskRect = new Rectangle();
+            }
+            // The taskbar HWND can precede its XAML bridge during hot-plug.
+            bool hasXaml = PlatformSupport.IsWindows11 && (HasXaml(tray) ||
+                (secondary != IntPtr.Zero && HasXaml(TaskbarWindows.Primary())));
+            if (xaml != hasXaml)
+            {
+                if (!hasXaml) material.Remove(tray);
+                else RestoreAccent();
+                nextMaterial = 0;
+                xaml = hasXaml;
             }
             MonitorInfo mi = new MonitorInfo();
             mi.Size = Marshal.SizeOf(mi);
@@ -260,7 +274,7 @@ namespace Relay
             }
             if (rc.Width < rc.Height)
             {
-                Hide(); RestoreAccent(); material.Set(IntPtr.Zero,0,0,0); Status = "仅支持横向任务栏"; return;
+                Hide(); RestoreAccent(); material.Remove(tray); Status = "仅支持横向任务栏"; return;
             }
             IntPtr fg = GetForegroundWindow();
             if (foreground != fg) { foreground = fg; nextScan = Math.Min(nextScan, now + 180); }
@@ -269,13 +283,12 @@ namespace Relay
             if (fg != IntPtr.Zero && fg != tray && GetWindowRect(fg, out fgRect))
             {
                 maximized = MonitorFromWindow(fg, 2) == MonitorFromWindow(tray, 2) && IsZoomed(fg);
-                if (fgRect.Left <= mi.Bounds.Left && fgRect.Top <= mi.Bounds.Top &&
-                    fgRect.Right >= mi.Bounds.Right && fgRect.Bottom >= mi.Bounds.Bottom)
+                if (fgRect.Covers(mi.Bounds))
                 {
                     StringBuilder cls = new StringBuilder(128);
                     GetClassName(fg, cls, cls.Capacity);
                     string name = cls.ToString();
-                    full = name != "Progman" && name != "WorkerW" && name != "Shell_SecondaryTrayWnd";
+                    full = name != "Progman" && name != "WorkerW" && name != "Shell_SecondaryTrayWnd" && name != "Shell_TrayWnd";
                 }
             }
             if (hideFullscreen && full) { Hide(); Status = "全屏时已隐藏"; return; }
@@ -317,7 +330,7 @@ namespace Relay
                     reducedBlur = WantsScene && scene != null && scene.Ready;
                     int nativeBlur = reducedBlur ? (int)Math.Round(blur * .20) : blur;
                     material.Set(tray,transparency,nativeBlur,tone,sync);
-                    note=material.Status;
+                    note=material.GetStatus(tray);
                     if (reducedBlur && note.StartsWith("毛玻璃  ", StringComparison.Ordinal))
                         note = "毛玻璃  " + transparency + "%  /  " + blur + " px";
                 }else if(PlatformSupport.IsWindows10){
@@ -373,9 +386,11 @@ namespace Relay
                     nextReshow = now + 2000;
                 }
                 if (surface == null) CreateSurface(rc);
-                if (dirty || paint != lastPaint || !shown)
+                double targetScale = surface.CompositionTarget.TransformToDevice.M11;
+                if (dirty || paint != lastPaint || !shown || drawnScale != targetScale)
                 {
-                    Draw(paint, available);
+                    Draw(paint, available, targetScale);
+                    drawnScale = targetScale;
                     dirty = false;
                     lastPaint = paint;
                 }
@@ -522,7 +537,7 @@ namespace Relay
             {
                 List<Space> found = null;
                 Space? start = null, search = null;
-                try { found = GetSpaces(hwnd, rect, scale, locate, out start, out search); }
+                try { found = GetSpaces(hwnd, rect, scale, locate, secondary != IntPtr.Zero, out start, out search); }
                 catch (Exception) { /* retry after Explorer completes layout */ }
                 if (ui.HasShutdownStarted) return;
                 ui.BeginInvoke(DispatcherPriority.Background, new Action(delegate
@@ -533,7 +548,7 @@ namespace Relay
                     if (found == null || (launchAllowed && now - started >= 2700))
                     {
                         launchValidUntil = 0;
-                        if (++failedScans >= 2 || launchAllowed || PlatformSupport.IsWindows10)
+                        if (++failedScans >= 2 || launchAllowed || PlatformSupport.IsWindows10 || secondary != IntPtr.Zero)
                             scannedSpaces = new List<Space>();
                         nextScan = now + (launchAllowed ? 850 : 1800);
                     }
@@ -544,7 +559,7 @@ namespace Relay
                         startButton = start;
                         searchButton = search;
                         launchValidUntil = started + 2700;
-                        nextScan = launchAllowed || PlatformSupport.IsWindows10 ?
+                        nextScan = launchAllowed || PlatformSupport.IsWindows10 || secondary != IntPtr.Zero ?
                             Math.Max(now + 350, started + 1400) : now + 3800;
                     }
                     dirty = true;
@@ -553,12 +568,12 @@ namespace Relay
             });
         }
 
-        private static List<Space> GetSpaces(IntPtr hwnd, Rectangle rect, double scale, bool locate,
+        private static List<Space> GetSpaces(IntPtr hwnd, Rectangle rect, double scale, bool locate, bool secondary,
                                              out Space? start, out Space? search)
         {
             if (PlatformSupport.IsWindows10)
                 return Win10Taskbar.GetSpaces(hwnd, new Pixels(rect.Left, rect.Top, rect.Width, rect.Height),
-                                               scale, locate, out start, out search);
+                                               scale, locate, out start, out search, secondary);
             start = search = null;
             List<Space> occupied = new List<Space>();
             var root = AutomationElement.FromHandle(hwnd);
@@ -567,7 +582,7 @@ namespace Relay
             cache.Add(AutomationElement.ClassNameProperty);
             cache.Add(AutomationElement.BoundingRectangleProperty);
             cache.Add(AutomationElement.IsOffscreenProperty);
-            if (locate) cache.Add(AutomationElement.AutomationIdProperty);
+            if (locate || secondary) cache.Add(AutomationElement.AutomationIdProperty);
             cache.AutomationElementMode = AutomationElementMode.None;
             bool hasButtons = false;
             using (cache.Activate())
@@ -577,18 +592,20 @@ namespace Relay
                     var data = e.Cached;
                     Rect box = data.BoundingRectangle;
                     if (data.IsOffscreen || box.IsEmpty || box.Width < 2 || box.Height < 4 ||
-                        box.Bottom < rect.Top || box.Top > rect.Bottom || box.Right <= rect.Left ||
+                        box.Bottom <= rect.Top || box.Top >= rect.Bottom || box.Right <= rect.Left ||
                         box.Left >= rect.Right || box.Width >= rect.Width * 0.90) continue;
                     var type = data.ControlType;
                     // On Win11 both are ToggleButton controls. Identify the
                     // shell automation IDs without reading localized labels.
                     bool isStart = data.ClassName == "Start" || data.ClassName == "StartButton" ||
-                        data.ClassName == "Taskbar.StartButton" || (locate && data.AutomationId == "StartButton");
-                    bool isSearch = data.ClassName == "SearchButton" || (locate && data.AutomationId == "SearchButton");
-                    bool trayArea = data.ClassName == "TrayNotifyWnd" || isStart || isSearch;
+                        data.ClassName == "Taskbar.StartButton" || ((locate || secondary) && data.AutomationId == "StartButton");
+                    bool isSearch = data.ClassName == "SearchButton" || ((locate || secondary) && data.AutomationId == "SearchButton");
+                    bool trayArea = data.ClassName == "TrayNotifyWnd" || data.ClassName == "ClockButton" ||
+                        data.ClassName == "SystemTray.DateTimeIcon" || isStart || isSearch;
                     if (!trayArea && (type == ControlType.Pane || type == ControlType.Group ||
                         type == ControlType.ToolBar || type == ControlType.List || type == ControlType.Window)) continue;
-                    if (type == ControlType.Button || type == ControlType.ListItem || type == ControlType.MenuItem)
+                    if (type == ControlType.Button || type == ControlType.ListItem || type == ControlType.MenuItem ||
+                        (secondary && (isStart || type == ControlType.CheckBox || type == ControlType.SplitButton)))
                         hasButtons = true;
                     var area = new Space((box.Left - rect.Left) / scale, (box.Right - rect.Left) / scale);
                     if (isStart) start = area;
@@ -611,11 +628,24 @@ namespace Relay
                 if (name == "SearchButton" && !search.HasValue) search = area;
                 occupied.Add(area);
             }
-            occupied.Sort(delegate(Space a, Space b) { return a.Left.CompareTo(b.Left); });
+            return FreeSpaces(occupied, rect.Width / scale, secondary);
+        }
+
+        internal static List<Space> FreeSpaces(List<Space> occupied, double width, bool secondary)
+        {
+            var blocks = new List<Space>(occupied);
+            // Secondary trays may omit their clock and widgets from the UIA
+            // tree. Leave both ends clear even when those controls are missing.
+            if (secondary)
+            {
+                blocks.Add(new Space(0, 52));
+                blocks.Add(new Space(Math.Max(0, width - 108), width));
+            }
+            blocks.Sort(delegate(Space a, Space b) { return a.Left.CompareTo(b.Left); });
             double left = 0;
             List<Space> gaps = new List<Space>();
-            occupied.Add(new Space(rect.Width / scale, rect.Width / scale));
-            foreach (Space box in occupied)
+            blocks.Add(new Space(width, width));
+            foreach (Space box in blocks)
             {
                 // Keep short intervals for the launcher. Allocation applies
                 // the original 84 DIP minimum to telemetry after reservation.
@@ -648,13 +678,13 @@ namespace Relay
             var img=new DrawingImage(group);img.Freeze();return img;
         }
 
-        private void Draw(int paint, bool bar)
+        private void Draw(int paint, bool bar, double targetScale)
         {
             double w = taskRect.Width / dpi, h = taskRect.Height / dpi;
             using (var dc = drawing.RenderOpen())
             {
                 // Correct for hosts whose WPF system DPI differs from this monitor's DPI.
-                double factor = dpi / surface.CompositionTarget.TransformToDevice.M11;
+                double factor = dpi / targetScale;
                 dc.PushTransform(new ScaleTransform(factor, factor));
                 if (paint == 1)
                 {
@@ -744,6 +774,7 @@ namespace Relay
         // On the classic shell use a window accent, saving its previous value when available.
         private static bool HasXaml(IntPtr hwnd)
         {
+            if (hwnd == IntPtr.Zero) return false;
             return FindWindowEx(hwnd, IntPtr.Zero, "Windows.UI.Composition.DesktopWindowContentBridge", null) != IntPtr.Zero ||
                 FindWindowEx(hwnd, IntPtr.Zero, "Microsoft.UI.Content.DesktopChildSiteBridge", null) != IntPtr.Zero;
         }
@@ -824,7 +855,7 @@ namespace Relay
         {
             if (nativeStyle == 0) return;
             nativeStyle = 0;
-            if (tray == IntPtr.Zero || FindWindow("Shell_TrayWnd", null) != tray) return;
+            if (!TaskbarWindows.IsTray(tray)) return;
             try
             {
                 if (hasOriginal && Attribute(tray, true, ref original)) return;
@@ -845,7 +876,7 @@ namespace Relay
             onLaunch = null;
             if (launcher != null) { launcher.Dispose(); launcher = null; }
             EndScene(false);
-            material.Dispose();
+            material.Remove(tray);
             RestoreAccent();
             ReleaseSurface();
         }
@@ -856,6 +887,11 @@ namespace Relay
             public int Left, Top, Right, Bottom;
             public int Width { get { return Right - Left; } }
             public int Height { get { return Bottom - Top; } }
+            internal bool Covers(Rectangle monitor)
+            {
+                return Left <= monitor.Left && Top <= monitor.Top &&
+                    Right >= monitor.Right && Bottom >= monitor.Bottom;
+            }
         }
         [StructLayout(LayoutKind.Sequential)]
         private struct MonitorInfo { public int Size; public Rectangle Bounds, Work; public int Flags; }
@@ -863,7 +899,6 @@ namespace Relay
         private struct Accent { public int State, Flags; public uint Color; public int Animation; }
         [StructLayout(LayoutKind.Sequential)]
         private struct Composition { public int Type; public IntPtr Data, Size; }
-        [DllImport("user32.dll", CharSet = CharSet.Unicode)] private static extern IntPtr FindWindow(string className, string title);
         [DllImport("user32.dll", CharSet = CharSet.Unicode)] private static extern IntPtr FindWindowEx(IntPtr parent, IntPtr after, string className, string title);
         [DllImport("user32.dll")] private static extern bool GetWindowRect(IntPtr hwnd, out Rectangle rect);
         [DllImport("user32.dll")] private static extern bool IsWindowVisible(IntPtr hwnd);

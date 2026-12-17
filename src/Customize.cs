@@ -121,6 +121,23 @@ namespace Relay
             };
             repaint();
             Add(wrap,PanelOf(preview,false,0));
+            var screens=GridOf("* a");
+            var info=Stack();
+            Add(info,T("同步到副屏",14,Ink,true));
+            var detail=T("",12,Muted);
+            Action describe=delegate {
+                string s=bar!=null?bar.SecondaryStatus:p.BarAllScreens?
+                    "各屏独立避开图标，共用性能数据、等高线和玻璃设置。":"只在主屏显示数据和材质。";
+                detail.Text=s.Replace("\n","    /    ");
+                detail.ToolTip=s;
+            };
+            Add(info,Pad(detail,0,4));
+            Add(screens,Pad(info,0,0,12));
+            var sync=Switch("同步到副屏",p.BarAllScreens,v=>{p.BarAllScreens=v;Changed();ConfigureBar();describe();});
+            sync.ToolTip="在所有横向任务栏同步性能数据、等高线和玻璃效果。黄色开始按钮保留在主屏。";
+            Add(screens,sync,1);
+            describe(); Watch(describe);
+            Add(wrap,Pad(SectionPanel("screens",screens,12),0,10));
             var menuLink=ActionBtn("\uECAA","开始菜单设置",()=>Navigate(16));
             Add(wrap,Pad(SettingRow("个人终端",menuLink,p.NativeLauncher?"系统图标可在任务栏应用之间直接拖动排序。":"按住黄色按钮可拖到空白处。切换系统图标可排入应用之间。",54),0,8));
             var layout=GridOf("* 14 *");

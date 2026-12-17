@@ -46,6 +46,15 @@ namespace Relay
             }
             if (id == 4)
             {
+                var secondary = DescendantsOf<CheckBox>(body).Single(x => AutomationProperties.GetName(x) == "同步到副屏");
+                CompatibilityTests.Require(secondary.IsChecked == true && p.BarAllScreens, "secondary taskbars default on");
+                secondary.IsChecked = false;
+                secondary.RaiseEvent(new RoutedEventArgs(CheckBox.ClickEvent));
+                CompatibilityTests.Require(!p.BarAllScreens && p.Save() && !Prefs.Load().BarAllScreens && p.BarOn,
+                    "secondary preference saved without changing primary");
+                secondary.IsChecked = true;
+                secondary.RaiseEvent(new RoutedEventArgs(CheckBox.ClickEvent));
+                CompatibilityTests.Require(p.BarAllScreens && p.Save() && Prefs.Load().BarAllScreens, "restore secondary preference");
                 var toggle = DescendantsOf<CheckBox>(body).SingleOrDefault(x => AutomationProperties.GetName(x) == "任务栏系统模糊");
                 bool radius = DescendantsOf<TextBlock>(body).Any(x => x.Text == "模糊半径");
                 CompatibilityTests.Require((toggle != null) == PlatformSupport.IsWindows10 &&
@@ -146,6 +155,13 @@ namespace Relay
                 single.Add(new KeyValuePair<string, string>("耳机", "84%"));
                 CompatibilityTests.Require(new CompactMetrics(single, true, 42, dpi, widths).Count == 2,
                     "keep lone CPU temperature separate from peripherals");
+            }
+            if (PlatformSupport.IsWindows11)
+            {
+                var previousBar = p.Bar;
+                p.Bar = Prefs.Defaults(true);
+                PageCheck(4, new Size(1200, 987), "-screens");
+                p.Bar = previousBar;
             }
             PageCheck(12, size, "-before");
             ClickCheckButton("横向数据条");
@@ -473,6 +489,88 @@ namespace Relay
         }
     }
 
+    internal sealed partial class TaskbarGroup
+    {
+        internal static void CheckDisplays()
+        {
+            using (var group = new TaskbarGroup())
+            {
+                // Test discovery changes without touching Explorer, any real
+                // taskbar window or the Windows material service.
+                group.settings = new Prefs { BarOn = false, Style = 0, Liquid = true, LiquidBar = true };
+                var a = new IntPtr(1);
+                var b = new IntPtr(2);
+                var c = new IntPtr(3);
+                var values = new List<KeyValuePair<string, string>> {
+                    new KeyValuePair<string, string>("CPU","42%"), new KeyValuePair<string, string>("CPU温","61°C"),
+                    new KeyValuePair<string, string>("GPU","36%"), new KeyValuePair<string, string>("GPU温","58°C")
+                };
+                group.Apply(group.primary);
+                group.Update(values);
+                group.Reconcile(new List<IntPtr> { a, b });
+                var previous = group.others[a];
+                group.Reconcile(new List<IntPtr> { a, c });
+                CompatibilityTests.Require(group.others.Count == 2 && group.others[a] == previous &&
+                    !group.others.ContainsKey(b) && group.others.ContainsKey(c), "replace one taskbar after hot-plug");
+                Taskbar.CheckDisplays(group.primary, previous);
+                group.settings.BarAllScreens = false;
+                group.Configure(group.settings, 24, null, null);
+                CompatibilityTests.Require(group.others.Count == 0 && !group.watch.IsEnabled, "disable only secondary taskbars");
+            }
+        }
+    }
+
+    internal sealed partial class Taskbar
+    {
+        internal static void CheckDisplays(Taskbar main, Taskbar other)
+        {
+            var primary = new Rectangle { Left = 0, Top = 0, Right = 1920, Bottom = 1080 };
+            var secondaryScreen = new Rectangle { Left = -2560, Top = -360, Right = 0, Bottom = 1080 };
+            var foreground = secondaryScreen;
+            CompatibilityTests.Require(foreground.Covers(secondaryScreen) && !foreground.Covers(primary),
+                "secondary fullscreen leaves the primary visible");
+            foreground.Bottom -= 60;
+            CompatibilityTests.Require(!foreground.Covers(secondaryScreen), "maximized window excludes taskbar");
+            CompatibilityTests.Require(main.items.Count == 4 && main.items.SequenceEqual(other.items) &&
+                other.onLaunch == null && main.liquid != null && other.liquid != null && main.liquid != other.liquid,
+                "shared readings, independent taskbar optics and primary launcher only");
+            main.DrawFixture(0, 1032, 1920, 1, 0, 840);
+            var original = main.livePlate;
+            foreach (double scale in new[] { 1.0, 1.25, 1.5, 2.0 })
+            {
+                other.DrawFixture(-2560, -200, 2560, scale, 320, 850);
+                CompatibilityTests.Require(other.livePlate != original && main.livePlate == original,
+                    "secondary geometry cannot change primary strip");
+            }
+        }
+
+        void DrawFixture(int left, int top, int width, double scale, int occupiedStart, int occupiedEnd)
+        {
+            taskRect = new Rectangle { Left = left, Top = top, Right = left + width, Bottom = top + (int)(48 * scale) };
+            dpi = scale;
+            style = 6;
+            texture = 76;
+            opacity = 48;
+            twoRows = true;
+            var taken = new List<Space> { new Space(occupiedStart, occupiedEnd) };
+            var gaps = FreeSpaces(taken, width / scale, secondary != IntPtr.Zero);
+            string state;
+            var launcherBox = TaskbarLauncher.Allocate(gaps, new System.Drawing.Rectangle(left, top, width, taskRect.Height),
+                scale, false, true, 0, null, null, out spaces, out state);
+            drawing = new DrawingVisual();
+            Draw(0, true, scale);
+            CompatibilityTests.Require(launcherBox.IsEmpty && !livePlate.IsEmpty && drawing.Drawing.Bounds.Width > 0 &&
+                spaces.Any(s => livePlate.Left >= s.Left - 0.5 && livePlate.Right <= s.Right + 0.5) &&
+                (livePlate.Right < occupiedStart || livePlate.Left > occupiedEnd) &&
+                (secondary == IntPtr.Zero || (livePlate.Left >= 52 && livePlate.Right <= width / scale - 108)),
+                "local coordinates, icon and clock exclusion, data and liquid backdrop");
+            Draw(0, false, scale);
+            CompatibilityTests.Require(livePlate.IsEmpty && drawing.Drawing.Bounds.Width > 0,
+                "contours and glass remain when data has no room");
+            Draw(0, true, scale);
+        }
+    }
+
     internal static class CompatibilityTests
     {
         internal static void Require(bool value, string check)
@@ -483,6 +581,21 @@ namespace Relay
         static void CheckClassicBar()
         {
             PlatformSupport.SimulatedBuild = 19045;
+            foreach (var path in new[] { "WorkerW/MSTaskListWClass", "WorkerW/MSTaskSwWClass/MSTaskListWClass",
+                                         "MSTaskListWClass", "ReBarWindow32/MSTaskSwWClass/MSTaskListWClass" })
+            {
+                var parts = path.Split('/');
+                Func<IntPtr,string,IntPtr> child = (parent, name) => {
+                    int n = parent.ToInt32() - 1;
+                    return n >= 0 && n < parts.Length && parts[n] == name ? new IntPtr(n + 2) : IntPtr.Zero;
+                };
+                IntPtr host;
+                Require(Win10Taskbar.FindList(new IntPtr(1), true, child, out host) == new IntPtr(parts.Length + 1) &&
+                    host == new IntPtr(parts.Length), "secondary classic layout " + path);
+                if (parts[0] == "WorkerW")
+                    Require(Win10Taskbar.FindList(new IntPtr(1), false, child, out host) == IntPtr.Zero,
+                        "primary classic layout remains strict");
+            }
             var band = new Space(300, 1600);
             var apps = new List<Space> { new Space(400, 450), new Space(300, 350) };
             var right = Win10Taskbar.FreeSpace(band, apps).Single();
@@ -535,6 +648,7 @@ namespace Relay
             // physical-pixel anchor and may live on a different monitor.
             File.WriteAllText(Prefs.FilePath, @"{""WidgetX"":-412.5,""WidgetY"":72.5}");
             var p = Prefs.Load();
+            Require(p.BarAllScreens, "legacy installations enable multi-display taskbars");
             Require(p.WidgetX == -412.5 && p.WidgetY == 72.5 && p.WeatherX == null && p.WeatherY == null &&
                 p.NoteX == null && p.NoteY == null, "legacy profile has no card anchors");
             p.WeatherX = -1720; p.WeatherY = 240;
@@ -683,6 +797,9 @@ namespace Relay
                 CheckReports();
                 CheckClassicBar();
                 Program.CreateApp();
+                LiveBar.CheckMultipleBars();
+                TaskbarGroup.CheckDisplays();
+                Console.WriteLine("PASS   multi-display taskbars, mixed DPI, independent lenses, sampling, hot-plug and removal");
                 foreach (int build in new[] { 19045, 22621 })
                 {
                     PlatformSupport.SimulatedBuild = build;

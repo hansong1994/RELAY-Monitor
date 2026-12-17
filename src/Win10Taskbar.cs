@@ -27,6 +27,34 @@ namespace Relay
             return parent == IntPtr.Zero ? IntPtr.Zero : FindWindowEx(parent, IntPtr.Zero, name, null);
         }
 
+        private static IntPtr ListIn(IntPtr parent, bool direct, Func<IntPtr, string, IntPtr> child, out IntPtr band)
+        {
+            band = IntPtr.Zero;
+            if (parent == IntPtr.Zero) return IntPtr.Zero;
+            var host = child(parent, "MSTaskSwWClass");
+            var list = host == IntPtr.Zero ? IntPtr.Zero : child(host, "MSTaskListWClass");
+            if (list == IntPtr.Zero && direct)
+            {
+                host = parent;
+                list = child(host, "MSTaskListWClass");
+            }
+            if (list != IntPtr.Zero) band = host;
+            return list;
+        }
+
+        // A secondary tray can omit the rebar and/or switcher. Never search
+        // outside the supplied tray (a null FindWindowEx parent means desktop).
+        internal static IntPtr FindList(IntPtr tray, bool secondary, Func<IntPtr, string, IntPtr> child, out IntPtr band)
+        {
+            band = IntPtr.Zero;
+            if (tray == IntPtr.Zero) return IntPtr.Zero;
+            var list = ListIn(child(tray, "ReBarWindow32"), secondary, child, out band);
+            if (!secondary || list != IntPtr.Zero) return list;
+            list = ListIn(child(tray, "WorkerW"), true, child, out band);
+            if (list != IntPtr.Zero) return list;
+            return ListIn(tray, true, child, out band);
+        }
+
         private static Space? Measure(IntPtr hwnd, Pixels tray, double scale)
         {
             Bounds r;
@@ -37,11 +65,35 @@ namespace Relay
             return new Space((left - tray.Left) / scale, (right - tray.Left) / scale);
         }
 
+        private static readonly string[] EdgeControls = {
+            "Start", "StartButton", "SearchButton", "TrayNotifyWnd", "ClockButton",
+            "TrayClockWClass", "TrayShowDesktopButtonWClass"
+        };
+
+        private static Space? Viewport(IntPtr tray, IntPtr band, IntPtr list, Pixels rect, double scale, bool secondary)
+        {
+            Space? bounds = Measure(list, rect, scale), clip = Measure(band, rect, scale);
+            if (!bounds.HasValue || !clip.HasValue) return null;
+            double left = Math.Max(bounds.Value.Left, clip.Value.Left);
+            double right = Math.Min(bounds.Value.Right, clip.Value.Right);
+            // With no separate switcher HWND, a wide list may extend behind
+            // the clock or Start. Keep only the clear side of each overlap.
+            if (secondary) foreach (string name in EdgeControls)
+            {
+                Space? edge = Measure(Child(tray, name), rect, scale);
+                if (!edge.HasValue || edge.Value.Right <= left || edge.Value.Left >= right) continue;
+                if (edge.Value.Left - left < right - edge.Value.Right) left = edge.Value.Right;
+                else right = edge.Value.Left;
+            }
+            if (right <= left) return null;
+            return new Space(left, right);
+        }
+
         // Scan only the classic app band. The rebar can also host toolbars,
         // news, or a search field which a tray-wide UIA scan may not expose.
         // Called on the existing MTA worker. All coordinates returned are DIP.
         internal static List<Space> GetSpaces(IntPtr tray, Pixels rect, double scale, bool locate,
-                                              out Space? start, out Space? search)
+                                              out Space? start, out Space? search, bool secondary = false)
         {
             start = search = null;
             if (locate)
@@ -49,20 +101,20 @@ namespace Relay
                 start = Measure(Child(tray, "Start"), rect, scale) ?? Measure(Child(tray, "StartButton"), rect, scale);
                 search = Measure(Child(tray, "SearchButton"), rect, scale);
             }
-            IntPtr rebar = Child(tray, "ReBarWindow32");
-            IntPtr band = Child(rebar, "MSTaskSwWClass");
-            IntPtr list = Child(band, "MSTaskListWClass");
-            Space? bounds = Measure(list, rect, scale), clip = Measure(band, rect, scale);
-            if (!bounds.HasValue || !clip.HasValue) return null;
-            Space viewport = new Space(Math.Max(bounds.Value.Left, clip.Value.Left),
-                                       Math.Min(bounds.Value.Right, clip.Value.Right));
-            List<Space> occupied = ReadButtons(list, rect, scale);
+            IntPtr band;
+            IntPtr list = FindList(tray, secondary, Child, out band);
+            if (list == IntPtr.Zero) return null;
+            var viewport = Viewport(tray, band, list, rect, scale, secondary);
+            if (!viewport.HasValue) return null;
+            List<Space> occupied = ReadButtons(list, rect, scale, viewport.Value);
             // Explorer can reflow while UIA is running. Discard a stale sample.
-            if (!bounds.Equals(Measure(list, rect, scale)) || !clip.Equals(Measure(band, rect, scale))) return null;
-            return FreeSpace(viewport, occupied);
+            IntPtr currentBand;
+            if (FindList(tray, secondary, Child, out currentBand) != list || band != currentBand ||
+                !viewport.Equals(Viewport(tray, band, list, rect, scale, secondary))) return null;
+            return FreeSpace(viewport.Value, occupied);
         }
 
-        internal static List<Space> ReadButtons(IntPtr list, Pixels rect, double scale)
+        internal static List<Space> ReadButtons(IntPtr list, Pixels rect, double scale, Space? viewport = null)
         {
             var occupied = new List<Space>();
             bool hasButton = false;
@@ -83,10 +135,12 @@ namespace Relay
                     if (box.IsEmpty || box.Width < 2 || box.Height < 4 ||
                         box.Bottom <= rect.Top || box.Top >= rect.Bottom ||
                         box.Right <= rect.Left || box.Left >= rect.Right) continue;
+                    var area = new Space((box.Left - rect.Left) / scale, (box.Right - rect.Left) / scale);
+                    if (viewport.HasValue && (area.Right <= viewport.Value.Left || area.Left >= viewport.Value.Right)) continue;
                     if (type == ControlType.Button || type == ControlType.ListItem || type == ControlType.MenuItem ||
                         type == ControlType.SplitButton || type == ControlType.TabItem || type == ControlType.CheckBox)
                         hasButton = true;
-                    occupied.Add(new Space((box.Left - rect.Left) / scale, (box.Right - rect.Left) / scale));
+                    occupied.Add(area);
                 }
             }
             // A partial MSAA/UIA tree containing only labels or a scroll bar

@@ -62,12 +62,20 @@ namespace Relay
                                 List<Taskbar.Space> gaps, int radius)
         {
             if (disposed) return;
-            bool resize = w != width || h != height || targetDpi != surfaceScale;
+            bool resize = w != width || h != height;
+            // The WPF surface can receive its per-monitor DPI after the first
+            // frame. A presentation-only change must not discard that frame:
+            // the sampler won't resend identical pixels on a static desktop.
+            if (targetDpi != surfaceScale)
+            {
+                surfaceScale = targetDpi;
+                if (!resize && shown) DrawImage();
+            }
             if (!resize && lens == optics && plate.Equals(capsule) && scale == dpi && radius == blur && SameSpaces(gaps)) return;
             if (resize)
             {
                 Clear(false);
-                width = w; height = h; surfaceScale = targetDpi;
+                width = w; height = h;
                 if (w < 2 || h < 2 || (long)w * h > int.MaxValue / 255)
                 {
                     source = output = null; samples = null; sums = null;
@@ -260,15 +268,17 @@ namespace Relay
                 for (int i = 0; i < length; i++) Resolve(ref samples[i]);
                 if (image == null) image = new WriteableBitmap(width, height, 96, 96, PixelFormats.Pbgra32, null);
                 image.WritePixels(new Int32Rect(0, 0, width, height), output, width * 4, 0);
-                if (!shown)
-                {
-                    using (var dc = visual.RenderOpen())
-                        dc.DrawImage(image, new Rect(0, 0, width / surfaceScale, height / surfaceScale));
-                    shown = true;
-                }
+                if (!shown) DrawImage();
                 Failed = false;
             }
             catch (Exception) { Clear(true); }
+        }
+
+        private void DrawImage()
+        {
+            using (var dc = visual.RenderOpen())
+                dc.DrawImage(image, new Rect(0, 0, width / surfaceScale, height / surfaceScale));
+            shown = true;
         }
 
         private void Clear(bool failed)
@@ -281,6 +291,44 @@ namespace Relay
             if (sums != null) Array.Clear(sums, 0, sums.Length);
             Failed = failed; shown = false;
         }
+
+#if RELAY_COMPAT_TEST
+        // Feed synthetic pixels directly. No HWND, sampler or screen access.
+        internal static void CheckMultipleBars()
+        {
+            const int w = 360, h = 60, left = 30 * w + 100, right = 30 * w + 270;
+            const int red = unchecked((int)0xffff0000), blue = unchecked((int)0xff0000ff);
+            Func<int, BitmapSource> solid = color => {
+                var pixels = new int[w * h];
+                for (int i = 0; i < pixels.Length; i++) pixels[i] = color;
+                return BitmapSource.Create(w, h, 96, 96, PixelFormats.Pbgra32, null, pixels, w * 4);
+            };
+            using (var first = new LiveBar(new DrawingVisual()))
+            using (var second = new LiveBar(new DrawingVisual()))
+            {
+                // Equal pixel dimensions, different taskbar DPI and button masks.
+                var lens = new LiquidBar(62, 56, 35, 72, 62, 0);
+                var gaps = new List<Taskbar.Space> { new Taskbar.Space(110, 225) };
+                first.Configure(w, h, 1, 1, new LiquidBar(70, 55, 30, 64, 62, 0), Rect.Empty,
+                    new List<Taskbar.Space> { new Taskbar.Space(12, 190) }, 8);
+                second.Configure(w, h, 1.5, 1, lens, Rect.Empty, gaps, 16);
+                first.Frame(solid(red));
+                second.Frame(solid(blue));
+                CompatibilityTests.Require(first.Ready && second.Ready && first.output[left] == red &&
+                    first.output[right] == 0 && second.output[left] == 0 && second.output[right] == blue,
+                    "independent taskbar frames and button masks");
+                var retained = second.image;
+                second.Configure(w, h, 1.5, 1.5, lens, Rect.Empty, gaps, 16);
+                CompatibilityTests.Require(second.Ready && second.image == retained &&
+                    second.visual.Drawing.Bounds == new Rect(0, 0, 240, 40) &&
+                    first.visual.Drawing.Bounds == new Rect(0, 0, w, h),
+                    "late per-monitor DPI preserves the static frame");
+                second.Frame(null);
+                CompatibilityTests.Require(second.Failed && !second.Ready && first.Ready &&
+                    !first.Failed && first.output[left] == red, "isolated taskbar sampling failure");
+            }
+        }
+#endif
 
         public void Dispose()
         {

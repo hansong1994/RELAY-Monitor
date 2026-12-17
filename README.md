@@ -2,19 +2,29 @@
 
 **一款采用《明日方舟：终末地》美术风格的 Windows 性能监视器。** 可以只在任务栏留两行读数，也可以在桌面放置性能小窗、天气卡片和便笺，让灵动岛轮播外设电量。Windows 自带的开始菜单和 Win 键照常使用。
 
-**[下载 RELAY 2.21.0 正式版 · Windows x64](https://github.com/hansong1994/RELAY-Monitor/releases/download/v2.21.0/Relay-Setup-2.21.0-x64.exe)**　[SHA-256 校验文件](https://github.com/hansong1994/RELAY-Monitor/releases/download/v2.21.0/Relay-Setup-2.21.0-x64.exe.sha256.txt)　[源码 ZIP](https://github.com/hansong1994/RELAY-Monitor/releases/download/v2.21.0/Relay-Source-2.21.0.zip)　[发布说明](https://github.com/hansong1994/RELAY-Monitor/releases/tag/v2.21.0)
+**[下载 RELAY 2.22.0 正式版 · Windows x64](https://github.com/hansong1994/RELAY-Monitor/releases/download/v2.22.0/Relay-Setup-2.22.0-x64.exe)**　[SHA-256 校验文件](https://github.com/hansong1994/RELAY-Monitor/releases/download/v2.22.0/Relay-Setup-2.22.0-x64.exe.sha256.txt)　[源码 ZIP](https://github.com/hansong1994/RELAY-Monitor/releases/download/v2.22.0/Relay-Source-2.22.0.zip)　[发布说明](https://github.com/hansong1994/RELAY-Monitor/releases/tag/v2.22.0)
 
 Windows 11 x64 和 Windows 10 22H2 x64 共用一个安装包。**Windows 10 仍处于[兼容测试阶段](docs/windows10.md)**，程序会自动切换到经典任务栏和兼容磨砂效果。Win10 实机显示与测温仍待验证。
 
 [使用指南](docs/guide.md) · [权限与联网](docs/privacy.md) · [从源码构建](docs/build.md)
 
-## 2.21.0 支持选择安装盘
+## 2.22.0 支持多屏任务栏
+
+**「任务栏 → 同步到副屏」默认开启**，从旧版升级也会开启。先在 Windows 的「设置 → 个性化 → 任务栏」中允许所有显示器显示任务栏。RELAY 会把已选的性能指标、等高线和液态玻璃设置应用到各屏现有的横向任务栏。关掉同步就只显示在主屏。
+
+![RELAY 2.22.0 任务栏设置中的同步到副屏开关](docs/images/taskbar-222.png)
+
+每块屏幕按自己的缩放比例和图标位置安排数据条。副屏没有足够的空位时，主屏仍可显示读数。开启「全屏时自动隐藏」后，只有前台全屏窗口覆盖的屏幕会收起数据条。黄色悬浮开始按钮仍只显示在主屏，原生图标由 Windows 管理。
+
+实体双屏环境尚待验证。遇到副屏没有数据或材质效果的问题，请参阅[多屏任务栏设置与排查](docs/guide.md#多屏任务栏)。
+
+## 选择安装盘
 
 **首次安装**时，点「浏览」选择父文件夹，向导会自动补上 `RelayMonitor`。例如选择 `D:\应用` 后，程序会安装到 `D:\应用\RelayMonitor`。也可以直接输入完整路径。向导会显示安装所需空间和目标盘可用空间。
 
 **已经安装在 C 盘**的用户可以直接迁移。右键托盘图标选择「退出 RELAY」，打开新版安装包，改好目录后点击「迁移并更新」。首次安装和迁移时，目标必须是本地磁盘上的新目录或空目录。原地升级时沿用原路径，点击「更新安装」即可，无需清空目录。
 
-![安装向导中的目录选择和磁盘空间提示](docs/images/setup-221.png)
+![2.21.0 安装向导中的目录选择和磁盘空间提示](docs/images/setup-221.png)
 
 迁移只涉及程序文件。便笺、设置、插画和缓存仍在 `%LOCALAPPDATA%\RelayMonitor`，已安装的测温服务也留在原处。向导会尝试更新其管理的快捷方式和开机启动项。任务栏图标可能需要[重新固定](docs/guide.md#更换安装盘)。
 
@@ -37,12 +47,12 @@ Windows 11 x64 和 Windows 10 22H2 x64 共用一个安装包。**Windows 10 仍�
 4. 需要温度读数时，在「设置 → 测温与显卡」开启后台测温。首次配置需要管理员授权，可能提示安装 PawnIO 驱动。没有传感器读数时显示 `NA`。
 
 <details>
-<summary>校验 2.21.0 安装包</summary>
+<summary>校验 2.22.0 安装包</summary>
 
 在下载目录打开 PowerShell，运行以下命令。返回 `True` 表示文件与本次发布的校验值一致。
 
 ```powershell
-$package = '.\Relay-Setup-2.21.0-x64.exe'
+$package = '.\Relay-Setup-2.22.0-x64.exe'
 $expected = (Get-Content -LiteralPath "$package.sha256.txt" -TotalCount 1) -split '\s+'
 (Get-FileHash -LiteralPath $package -Algorithm SHA256).Hash -eq $expected[0]
 ```
@@ -54,11 +64,22 @@ $expected = (Get-Content -LiteralPath "$package.sha256.txt" -TotalCount 1) -spli
 
 | 版本 | 适用系统 | 安装包 | 发布说明 |
 | --- | --- | --- | --- |
+| 2.21.0 · 正式版 | Windows 11 x64、Windows 10 22H2 x64（兼容测试） | [下载 2.21.0](https://github.com/hansong1994/RELAY-Monitor/releases/download/v2.21.0/Relay-Setup-2.21.0-x64.exe) | [正式发布页](https://github.com/hansong1994/RELAY-Monitor/releases/tag/v2.21.0) |
 | 2.20.0 · 正式版 | Windows 11 x64、Windows 10 22H2 x64（兼容测试） | [下载 2.20.0](https://github.com/hansong1994/RELAY-Monitor/releases/download/v2.20.0/Relay-Setup-2.20.0-x64.exe) | [正式发布页](https://github.com/hansong1994/RELAY-Monitor/releases/tag/v2.20.0) |
 | 2.16.0 · Win10 兼容测试版 | Windows 10 22H2 x64、Windows 11 x64 | [下载 2.16.0](https://github.com/hansong1994/RELAY-Monitor/releases/download/v2.16.0/Relay-Setup-2.16.0-x64.exe) | [预发布页](https://github.com/hansong1994/RELAY-Monitor/releases/tag/v2.16.0) |
 | 2.15.2 · 正式版 | Windows 11 x64 | [下载 2.15.2](https://github.com/hansong1994/RELAY-Monitor/releases/download/v2.15.2/Relay-Setup-2.15.2-x64.exe) | [正式发布页](https://github.com/hansong1994/RELAY-Monitor/releases/tag/v2.15.2) |
 
 2.20.0 及更早的安装包只支持默认目录。2.16.0 和 2.15.2 只能识别单条便笺。降级前请先[备份配置与图片](docs/guide.md#升级备份与卸载)。
+
+**2.21.0 · 正式版**　[下载校验文件](https://github.com/hansong1994/RELAY-Monitor/releases/download/v2.21.0/Relay-Setup-2.21.0-x64.exe.sha256.txt)
+
+```powershell
+Get-FileHash -Algorithm SHA256 .\Relay-Setup-2.21.0-x64.exe
+```
+
+```text
+13546C7FB8A13BA8D3A82BF26BB19EF357E20E3DD3BA1A0588B0040D893C47F0
+```
 
 **2.20.0 · 正式版**　[下载校验文件](https://github.com/hansong1994/RELAY-Monitor/releases/download/v2.20.0/Relay-Setup-2.20.0-x64.exe.sha256.txt)
 

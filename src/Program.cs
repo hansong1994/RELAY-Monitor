@@ -117,7 +117,7 @@ namespace Relay
         string busyDrive;
         double diskPercent=double.NaN;
         readonly List<Action> refresh=new List<Action>();
-        Taskbar bar;
+        TaskbarGroup bar;
         Mini mini;
         Forms.NotifyIcon tray;
         System.Drawing.Icon trayIcon;
@@ -200,7 +200,7 @@ namespace Relay
         internal void BeginDesktop(){
             if(started||test)return;
             started=true;powerAction=LocalPower.Request;accountAction=LocalAccount.Request;SceneFeed.Rate=p.LiveRate;SetupTray();sensors.Client.Enable(p.SensorLink);
-            bar=new Taskbar(Reveal);ConfigureBar();if(p.LauncherOn){WarmAtlas();LoadCatalog();LoadAccount();}
+            bar=new TaskbarGroup();ConfigureBar();if(p.LauncherOn){WarmAtlas();LoadCatalog();LoadAccount();}
             BeginWeather();
             if(p.MiniOn)ShowMini(true);
             StartAvatarShuffle();ConfigureIsland();StartPeripherals();
@@ -355,8 +355,8 @@ namespace Relay
         void ConfigureBar(){
             if(bar!=null){
                 SyncNativeLauncher();
-                bar.SetLauncher(p.LauncherOn&&nativeTerminal==null,ToggleLauncher,p.LauncherPosition,p.LauncherInset,LauncherMoved);
-                bar.SetLiquid(p.Liquid&&p.LiquidBar,p.Refraction,p.Edge,p.Dispersion,p.Highlight,p.LiveGlass,p.CenterPower,p.Relief*p.TaskbarContours/100);bar.Configure(p.BarOn,p.Position,p.Offset,p.DoubleRow,p.Opacity,p.Style,p.HideFull,p.GlassTransparency,BarBlur,p.GlassTone,p.TaskbarContours);UpdateBar();}
+                bar.Configure(p,BarBlur,p.LauncherOn&&nativeTerminal==null?(Action<System.Drawing.Rectangle>)ToggleLauncher:null,LauncherMoved);
+                UpdateBar();}
         }
         List<KeyValuePair<string,string>> ShortReadings(List<string> keys){
             return keys.Select(k=>new KeyValuePair<string,string>(Metric.Index[k].Short,paused?"Ⅱ":Val(k,true))).ToList();

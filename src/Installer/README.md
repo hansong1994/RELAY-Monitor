@@ -1,4 +1,4 @@
-# RELAY 2.21.0 安装程序
+# RELAY 2.22.0 安装程序
 
 这是独立的 C# / WPF 安装向导，支持 Windows x64 当前用户安装。构建和安装过程均无需下载文件，不依赖外部打包器。主程序首次配置可选测温功能时需要单独确认管理员授权和可能出现的驱动提示。
 
@@ -9,7 +9,7 @@
 ```powershell
 $root = (Get-Location).Path
 $release = Join-Path $root 'release'
-$setup = Join-Path $release 'Relay-Setup-2.21.0-x64.exe'
+$setup = Join-Path $release 'Relay-Setup-2.22.0-x64.exe'
 $inputs = @{
     AppPath = Join-Path $release 'Relay.exe'
     ReadmePath = Join-Path $root 'README.md'
