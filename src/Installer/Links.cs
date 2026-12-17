@@ -47,11 +47,15 @@ namespace RelaySetup
         // Return true only for a link that this installation owns. Do not
         // adopt user-created links or overwrite a manually chosen icon.
         internal static bool Set(Deployment tx, string path, string app, bool enabled,
-                                 string custom = null, bool managed = true)
+                                 string custom = null, bool managed = true, string previousApp = null)
         {
             if (!enabled && (!managed || !File.Exists(path))) return false;
             string directory = Path.GetDirectoryName(path);
             if (string.IsNullOrEmpty(directory)) throw new IOException("系统未提供快捷方式目录。");
+            // Validate ownership against the original installation, even when
+            // both versions share the same custom icon in the user's profile.
+            string original = previousApp ?? app;
+            bool moving = !string.Equals(original, app, StringComparison.OrdinalIgnoreCase);
             string icon = enabled && ValidIcon(custom) ? custom : app;
             dynamic shell = Activator.CreateInstance(Type.GetTypeFromProgID("WScript.Shell", true));
             try
@@ -63,18 +67,20 @@ namespace RelaySetup
                     dynamic previous = shell.CreateShortcut(path);
                     try
                     {
-                        if (!string.Equals((string)previous.TargetPath, app, StringComparison.OrdinalIgnoreCase))
+                        string target = previous.TargetPath;
+                        if (!string.Equals(target, original, StringComparison.OrdinalIgnoreCase))
                         {
+                            if (moving && string.Equals(target, app, StringComparison.OrdinalIgnoreCase)) return false;
                             if (enabled) throw new IOException("同名快捷方式指向其他程序，请先将其重命名。\n" + path);
                             return false;
                         }
                         if (!managed || (string)previous.Description != Description ||
                             !string.IsNullOrEmpty((string)previous.Arguments) ||
-                            !string.Equals((string)previous.WorkingDirectory, Path.GetDirectoryName(app), StringComparison.OrdinalIgnoreCase))
+                            !string.Equals((string)previous.WorkingDirectory, Path.GetDirectoryName(original), StringComparison.OrdinalIgnoreCase))
                             return false;
                         string location = (string)previous.IconLocation ?? "";
-                        if (!IsIcon(location, app) && !IsIcon(location, custom)) return false;
-                        if (enabled && IsIcon(location, icon)) return true;
+                        if (!IsIcon(location, original) && !IsIcon(location, custom)) return false;
+                        if (enabled && !moving && IsIcon(location, icon)) return true;
                     }
                     finally { Marshal.FinalReleaseComObject(previous); }
                     if (!enabled) { tx.MoveAside(path); return false; }
@@ -89,7 +95,7 @@ namespace RelaySetup
                     dynamic item = shell.CreateShortcut(temp);
                     try
                     {
-                        if (!update)
+                        if (!update || moving)
                         {
                             item.TargetPath = app;
                             item.WorkingDirectory = Path.GetDirectoryName(app);

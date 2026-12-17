@@ -1,15 +1,15 @@
-# RELAY 界标 2.20.0 · Windows 10 兼容测试说明
+# RELAY 界标 2.21.0 · Windows 10 兼容测试说明
 
-[下载安装包](https://github.com/hansong1994/RELAY-Monitor/releases/download/v2.20.0/Relay-Setup-2.20.0-x64.exe) · [SHA-256 校验文件](https://github.com/hansong1994/RELAY-Monitor/releases/download/v2.20.0/Relay-Setup-2.20.0-x64.exe.sha256.txt) · [2.20.0 发布页](https://github.com/hansong1994/RELAY-Monitor/releases/tag/v2.20.0) · [完整使用指南](https://github.com/hansong1994/RELAY-Monitor/blob/v2.20.0/docs/guide.md)
+[下载安装包](https://github.com/hansong1994/RELAY-Monitor/releases/download/v2.21.0/Relay-Setup-2.21.0-x64.exe) · [SHA-256 校验文件](https://github.com/hansong1994/RELAY-Monitor/releases/download/v2.21.0/Relay-Setup-2.21.0-x64.exe.sha256.txt) · [2.21.0 发布页](https://github.com/hansong1994/RELAY-Monitor/releases/tag/v2.21.0) · [完整使用指南](https://github.com/hansong1994/RELAY-Monitor/blob/v2.21.0/docs/guide.md)
 
-**2.20.0 为正式版，Windows 10 22H2 x64 仍处于兼容测试阶段。** 它和 Windows 11 x64 共用 `Relay-Setup-2.20.0-x64.exe`。安装向导显示检测到的 Windows 版本，程序自动选择界面效果。Windows 10 实机上的任务栏、玻璃合成与传感器仍待验证。暂未提供 32 位或 ARM64 原生版本。
+**2.21.0 为正式版，Windows 10 22H2 x64 仍处于兼容测试阶段。** 它和 Windows 11 x64 共用 `Relay-Setup-2.21.0-x64.exe`。安装向导显示检测到的 Windows 版本，程序自动选择界面效果。Windows 10 实机上的任务栏、玻璃合成与传感器仍待验证。暂未提供 32 位或 ARM64 原生版本。
 
 ## 安装与确认
 
 1. 按 **Win + R**，输入 `winver`。本版主要针对 Windows 10 22H2（内部版本 19045）。在「设置 → 系统 → 关于」确认系统类型为 x64。旧版 Windows 10 和 LTSC 的行为可能不同。
-2. 如已安装旧版，先右键托盘图标选择「退出 RELAY」。在安装包目录运行 `Get-FileHash .\Relay-Setup-2.20.0-x64.exe -Algorithm SHA256`，与同版本的 `.sha256.txt` 比对。安装包尚未签名。
-3. 双击安装包，点击「立即安装」或「更新安装」。安装程序会保留旧版个人设置和图片。打开「设置 → 常规与提醒」，在左侧查看「Windows 10 兼容模式」与内部版本号。
-4. 首次若只查看性能读数，可以跳过测温。需要温度时，到「设置 → 测温与显卡」启用后台测温，按提示确认管理员授权和可选的 PawnIO 驱动安装。硬件没有提供读数时显示 `NA`。
+2. 如已安装旧版，先右键托盘图标选择「退出 RELAY」。在安装包目录运行 `Get-FileHash .\Relay-Setup-2.21.0-x64.exe -Algorithm SHA256`，与同版本的 `.sha256.txt` 比对。安装包尚未签名。
+3. 打开安装包。点「浏览」选择父文件夹，向导会自动补上 `RelayMonitor`。也可以输入完整路径，如 `D:\应用\RelayMonitor`。首次安装和迁移请选择本地磁盘上的新目录或空目录。核对所需空间和可用空间后，首次安装点「立即安装」，[更换安装盘](guide.md#更换安装盘)点「迁移并更新」。原地升级保留原目录，点「更新安装」即可。个人资料和测温服务仍保留在原位置。
+4. 启动 RELAY，打开「设置 → 常规与提醒」，在左侧查看「Windows 10 兼容模式」与内部版本号。首次若只查看性能读数，可以跳过测温。需要温度时，到「设置 → 测温与显卡」启用后台测温，按提示确认管理员授权和可选的 PawnIO 驱动安装。硬件没有提供读数时显示 `NA`。
 
 Windows 10 22H2 [自带 .NET Framework 4.8](https://learn.microsoft.com/en-us/dotnet/framework/get-started/system-requirements)。无需单独下载 TranslucentTB 或 LibreHardwareMonitor。基础监控可以离线使用。
 

@@ -1,11 +1,14 @@
 using System;
 using System.Reflection;
 using System.Threading;
+using System.Threading.Tasks;
 using System.Windows;
+using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Threading;
+using Forms = System.Windows.Forms;
 
 [assembly: AssemblyProduct("RELAY Monitor")]
 [assembly: AssemblyTitle("RELAY 界标 · 安装与卸载")]
@@ -21,7 +24,8 @@ namespace RelaySetup
         private static readonly FontFamily Ya = new FontFamily("Microsoft YaHei UI");
         private static readonly FontFamily Din = new FontFamily("Bahnschrift, Microsoft YaHei UI");
         private readonly bool remove, upgrade, desktop, source;
-        private readonly string location;
+        private string location;
+        private int spaceRequest;
         private bool busy;
         private readonly Grid root = new Grid { Background = Paper };
         private readonly CheckBox option = new CheckBox { FontSize = 14, Foreground = Ink, Cursor = Cursors.Hand };
@@ -31,6 +35,9 @@ namespace RelaySetup
         {
             try
             {
+#if REMOVE
+                if (Shell.StartRemovalCopy()) return;
+#endif
                 bool first;
                 using (var gate = new Mutex(true, @"Local\RelaySetup_496b74a2", out first))
                 {
@@ -62,14 +69,15 @@ namespace RelaySetup
             location = path ?? Shell.Folder;
             Title = (remove ? "卸载" : "安装") + " RELAY 界标";
             FontFamily = Ya;
-            Width = 552; Height = 413;
+            Width = Math.Min(552, SystemParameters.WorkArea.Width);
+            Height = Math.Min(467, SystemParameters.WorkArea.Height);
             WindowStartupLocation = WindowStartupLocation.CenterScreen;
             ResizeMode = ResizeMode.NoResize;
             UseLayoutRounding = true;
             TextOptions.SetTextFormattingMode(this, TextFormattingMode.Display);
             Content = new Viewbox { Stretch = Stretch.Uniform, Child = root };
             root.Width = 548;
-            root.Height = 377;
+            root.Height = 431;
             root.RowDefinitions.Add(new RowDefinition { Height = new GridLength(72) });
             root.RowDefinitions.Add(new RowDefinition());
             root.RowDefinitions.Add(new RowDefinition { Height = new GridLength(71) });
@@ -97,8 +105,125 @@ namespace RelaySetup
             return b;
         }
 
+        private void Browse(TextBox input)
+        {
+            try
+            {
+                using (var picker = new Forms.FolderBrowserDialog {
+                    Description = "选择安装位置。将自动添加 RelayMonitor 文件夹，已选同名文件夹时直接使用。",
+                    ShowNewFolderButton = true
+                })
+                {
+                    if (picker.ShowDialog() != Forms.DialogResult.OK) return;
+                    input.Text = InstallPath.ForParent(picker.SelectedPath);
+                    input.CaretIndex = input.Text.Length;
+                    input.Focus();
+                }
+            }
+            catch (Exception ex) { MessageBox.Show(this, ex.Message, Title, MessageBoxButton.OK, MessageBoxImage.Warning); }
+        }
+
+        // Disk queries may take time. Only the latest edit can update the label.
+        private async void PreviewSpace(TextBox input, TextBlock status, long size)
+        {
+            int request = ++spaceRequest;
+            string required = "预计需要 " + Math.Ceiling(size / 1048576d) + " MB";
+            status.Text = required;
+            status.Foreground = Muted;
+            status.ToolTip = null;
+            if (!input.IsLoaded) return;
+            await Task.Delay(280);
+            if (request != spaceRequest || !input.IsLoaded) return;
+            string path = input.Text;
+            string initial = location;
+            try
+            {
+                long free = await Task.Run(() => {
+                    path = InstallPath.Normalize(path);
+                    return InstallPath.CheckTarget(path, 0, upgrade &&
+                        string.Equals(initial, path, StringComparison.OrdinalIgnoreCase));
+                });
+                if (request != spaceRequest || !input.IsLoaded) return;
+                string available = free >= 1073741824 ? (free / 1073741824d).ToString("0.0") + " GB" :
+                    Math.Floor(free / 1048576d) + " MB";
+                status.Text = required + "    ·    " + char.ToUpperInvariant(path[0]) + " 盘可用 " + available;
+                if (free < size)
+                {
+                    status.Text += "，请改选其他磁盘";
+                    status.Foreground = BrushOf(173, 50, 28);
+                }
+            }
+            catch (Exception ex)
+            {
+                if (request != spaceRequest || !input.IsLoaded) return;
+                status.Text = required + "    ·    " + ex.Message.Split('\r', '\n')[0];
+                status.ToolTip = ex.Message;
+                status.Foreground = BrushOf(173, 50, 28);
+            }
+        }
+
+        private TextBox PathControls(StackPanel panel, TextBlock desc, Button apply)
+        {
+            long size = Payload.Read(Assembly.GetExecutingAssembly()).Size;
+            var title = new DockPanel();
+            var reset = ButtonFor(upgrade ? "恢复原路径" : "恢复默认路径", false);
+            AutomationProperties.SetName(reset, (string)reset.Content);
+            reset.Height = 27;
+            reset.Width = 94;
+            reset.FontSize = 13;
+            reset.ToolTip = location;
+            DockPanel.SetDock(reset, Dock.Right);
+            title.Children.Add(reset);
+            title.Children.Add(Label("安装路径", 14, Ink, true));
+            panel.Children.Add(title);
+
+            var row = new DockPanel { Height = 40, Margin = new Thickness(0, 4, 0, 0) };
+            var browse = ButtonFor("浏览…", false);
+            browse.Background = Brushes.White;
+            browse.Height = 40;
+            browse.ToolTip = "选择文件夹后自动补全 RelayMonitor";
+            AutomationProperties.SetName(browse, "浏览文件夹");
+            DockPanel.SetDock(browse, Dock.Right);
+            row.Children.Add(browse);
+            var input = new TextBox {
+                Text = location, FontSize = 13, Foreground = Ink, Background = Brushes.White,
+                BorderThickness = new Thickness(3, 0, 0, 0), BorderBrush = Ink,
+                Padding = new Thickness(8, 0, 8, 0), VerticalContentAlignment = VerticalAlignment.Center,
+                ToolTip = location
+            };
+            AutomationProperties.SetName(input, "安装路径");
+            row.Children.Add(input);
+            panel.Children.Add(row);
+            var status = Label("", 13, Muted);
+            status.Margin = new Thickness(0, 9, 0, 0);
+            status.TextWrapping = TextWrapping.NoWrap;
+            status.TextTrimming = TextTrimming.CharacterEllipsis;
+            // Keep the actual space or validation message available to screen readers.
+            AutomationProperties.SetAutomationId(status, "目标盘空间");
+            panel.Children.Add(status);
+
+            string original = desc.Text;
+            reset.Click += delegate { input.Text = location; input.SelectAll(); input.Focus(); };
+            browse.Click += delegate { Browse(input); };
+            input.TextChanged += delegate {
+                input.ToolTip = input.Text;
+                if (upgrade)
+                {
+                    bool move = !string.Equals(location, input.Text.Trim().Replace('/', '\\').TrimEnd('\\'),
+                        StringComparison.OrdinalIgnoreCase);
+                    apply.Content = move ? "迁移并更新" : "更新安装";
+                    desc.Text = move ? "程序将迁移到新路径，设置、图片和便笺保留在原处。\n如果任务栏图标失效，请重新固定 RELAY。" : original;
+                }
+                PreviewSpace(input, status, size);
+            };
+            input.Loaded += delegate { PreviewSpace(input, status, size); };
+            PreviewSpace(input, status, size);
+            return input;
+        }
+
         private void Draw(bool finished, bool retained)
         {
+            ++spaceRequest;
             if (option.Parent is Panel) ((Panel)option.Parent).Children.Remove(option);
             root.Children.Clear();
             var top = new Grid { Background = Ink };
@@ -120,6 +245,7 @@ namespace RelaySetup
             version.Margin = new Thickness(0, 0, 28, 0); top.Children.Add(version);
             root.Children.Add(top);
 
+            var apply = ButtonFor(finished ? "完成" : remove ? "确认卸载" : upgrade ? "更新安装" : "立即安装", true);
             var panel = new StackPanel { Margin = new Thickness(28, 21, 28, 12) };
             Grid.SetRow(panel, 1); root.Children.Add(panel);
             string heading = finished ? (remove ? "卸载完成" : "安装完成") :
@@ -130,14 +256,17 @@ namespace RelaySetup
                 message = remove ? "程序与快捷方式已移除。测温组件、个人配置和图片仍保存在本机。" :
                     "在「测温与显卡」首次启用后台测温需管理员确认。以后随 RELAY 自动启停。";
             else if (remove)
-                message = "将保留个人数据和共享测温服务。如需移除服务，请先在「测温与显卡」中操作。";
+                message = "个人数据和共享测温服务会保留。\n如需移除服务，请先在「测温与显卡」中操作。";
             else
-                message = (upgrade ? "将覆盖原安装，保留个人设置和图片。\n" : "仅为当前用户安装，自动添加开始菜单快捷方式。\n") +
-                    (source ? "安装目录包含使用说明、许可和完整源码。" : "安装目录包含使用说明和许可文件。");
+                message = upgrade ? "可以在原路径更新，也可以更换安装路径迁移程序。\n设置、图片和便笺会保留在原处。" :
+                    "仅为当前用户安装，自动添加开始菜单快捷方式。\n设置、图片和便笺保存在用户目录。";
             if (finished && retained) message += " 部分已修改或占用的文件已保留。";
             var desc = Label(message, 13.5, Muted); desc.LineHeight = 22; desc.Margin = new Thickness(0, 9, 0, 16);
             panel.Children.Add(desc);
-            if (!finished || !remove)
+            TextBox input = null;
+            if (!finished && !remove)
+                input = PathControls(panel, desc, apply);
+            else if (!finished || !remove)
             {
                 var path = Label(location, 13, Ink);
                 path.TextWrapping = TextWrapping.NoWrap; path.TextTrimming = TextTrimming.CharacterEllipsis;
@@ -154,7 +283,8 @@ namespace RelaySetup
             }
             var footer = new Grid { Background = Brushes.White };
             Grid.SetRow(footer, 2); root.Children.Add(footer);
-            var hint = Label(finished ? "已完成" : "当前用户", 13, Muted);
+            var hint = Label(finished ? "已完成" : remove ? "当前用户" :
+                source ? "含使用说明、许可和完整源码" : "含使用说明和许可", 13, Muted);
             hint.HorizontalAlignment = HorizontalAlignment.Left; hint.Margin = new Thickness(28, 0, 0, 0);
             footer.Children.Add(hint);
             var actions = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right,
@@ -165,7 +295,6 @@ namespace RelaySetup
             {
                 cancel.IsCancel = true; cancel.Click += delegate { Close(); }; actions.Children.Add(cancel);
             }
-            var apply = ButtonFor(finished ? "完成" : remove ? "确认卸载" : upgrade ? "更新安装" : "立即安装", true);
             apply.IsDefault = !remove || finished;
             actions.Children.Add(apply);
             apply.Click += delegate
@@ -180,20 +309,21 @@ namespace RelaySetup
                     }
                     Close(); return;
                 }
-                busy = true; apply.IsEnabled = cancel.IsEnabled = option.IsEnabled = false;
+                busy = true; apply.IsEnabled = cancel.IsEnabled = panel.IsEnabled = false;
                 hint.Text = remove ? "正在卸载…" : "正在校验和安装…";
                 Dispatcher.BeginInvoke(DispatcherPriority.Background, new Action(delegate
                 {
                     try
                     {
-                        bool preserved = Shell.Run(remove, option.IsChecked == true);
+                        bool preserved = Shell.Run(remove, option.IsChecked == true, remove ? location : input.Text);
+                        location = Shell.Folder;
                         Draw(true, preserved);
                     }
                     catch (Exception ex)
                     {
                         hint.Text = "请检查后重试";
                         MessageBox.Show(this, ex.Message, Title, MessageBoxButton.OK, MessageBoxImage.Warning);
-                        apply.IsEnabled = cancel.IsEnabled = option.IsEnabled = true;
+                        apply.IsEnabled = cancel.IsEnabled = panel.IsEnabled = true;
                     }
                     finally { busy = false; }
                 }));

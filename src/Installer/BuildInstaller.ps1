@@ -24,13 +24,13 @@ $temp = Join-Path $folder ('.relay-build-' + [Guid]::NewGuid().ToString('N'))
 [void][IO.Directory]::CreateDirectory($temp)
 $baseArgs = @('/nologo','/target:winexe','/platform:x64','/optimize+','/codepage:65001',
     "/resource:$PSScriptRoot\..\Endfield.svg,Endfield.svg","/win32icon:$PSScriptRoot\..\Relay.ico","/win32manifest:$PSScriptRoot\Setup.manifest")
-foreach ($lib in @('System','System.Core','System.Xaml','System.Xml','Microsoft.CSharp')) {
+foreach ($lib in @('System','System.Core','System.Xaml','System.Xml','System.Windows.Forms','Microsoft.CSharp')) {
     $baseArgs += "/r:$framework\$lib.dll"
 }
 foreach ($lib in @('WindowsBase','PresentationCore','PresentationFramework')) {
     $baseArgs += "/r:$framework\WPF\$lib.dll"
 }
-$code = @("$PSScriptRoot\..\PlatformSupport.cs","$PSScriptRoot\Deploy.cs","$PSScriptRoot\Links.cs","$PSScriptRoot\Shell.cs","$PSScriptRoot\Wizard.cs")
+$code = @("$PSScriptRoot\..\PlatformSupport.cs","$PSScriptRoot\Deploy.cs","$PSScriptRoot\InstallPath.cs","$PSScriptRoot\Links.cs","$PSScriptRoot\Shell.cs","$PSScriptRoot\Wizard.cs")
 try {
     # Stage inputs under fixed ASCII names. CSC uses commas in its resource syntax.
     foreach ($key in $payload.Keys) {

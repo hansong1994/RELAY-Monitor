@@ -8,17 +8,28 @@ RELAY 是一款采用《明日方舟：终末地》美术风格的非官方 Wind
 
 ## 安装与首次启动
 
-[RELAY 2.20.0 正式版](https://github.com/hansong1994/RELAY-Monitor/releases/tag/v2.20.0) 面向 Windows 11 x64，Windows 10 22H2 x64 使用同一安装包，仍处于[兼容测试阶段](windows10.md)。两套系统均需 .NET Framework 4.8 或更高版本，支持离线安装。升级前请先[备份个人资料](#升级备份与卸载)，右键托盘图标选择「退出 RELAY」。
+[RELAY 2.21.0 正式版](https://github.com/hansong1994/RELAY-Monitor/releases/tag/v2.21.0) 面向 Windows 11 x64，Windows 10 22H2 x64 使用同一安装包，仍处于[兼容测试阶段](windows10.md)。两套系统均需 .NET Framework 4.8 或更高版本，支持离线安装。升级前请先[备份个人资料](#升级备份与卸载)，右键托盘图标选择「退出 RELAY」。
 
-1. 下载 [Relay-Setup-2.20.0-x64.exe](https://github.com/hansong1994/RELAY-Monitor/releases/download/v2.20.0/Relay-Setup-2.20.0-x64.exe) 及其 [SHA-256 校验文件](https://github.com/hansong1994/RELAY-Monitor/releases/download/v2.20.0/Relay-Setup-2.20.0-x64.exe.sha256.txt)。安装包未签名，Windows 可能显示「未知发布者」。请确认下载来源，并在下载目录用 PowerShell 核对 SHA-256。若结果与同版本安装包配套的校验值不一致，请勿运行。
+1. 下载 [Relay-Setup-2.21.0-x64.exe](https://github.com/hansong1994/RELAY-Monitor/releases/download/v2.21.0/Relay-Setup-2.21.0-x64.exe) 及其 [SHA-256 校验文件](https://github.com/hansong1994/RELAY-Monitor/releases/download/v2.21.0/Relay-Setup-2.21.0-x64.exe.sha256.txt)。安装包未签名，Windows 可能显示「未知发布者」。请确认下载来源，并在下载目录用 PowerShell 核对 SHA-256。若结果与同版本安装包配套的校验值不一致，请勿运行。
 
    ```powershell
-   Get-FileHash -Algorithm SHA256 .\Relay-Setup-2.20.0-x64.exe
+   Get-FileHash -Algorithm SHA256 .\Relay-Setup-2.21.0-x64.exe
    ```
 
-2. 打开安装包，点击「立即安装」或「更新安装」。程序按当前用户安装到 `%LOCALAPPDATA%\Programs\RelayMonitor`，可从 Windows 开始菜单启动。
+2. **选择安装目录。** 默认安装到当前用户的 `%LOCALAPPDATA%\Programs\RelayMonitor`。点「浏览」选择父文件夹，向导会自动补上 `RelayMonitor`，如果所选文件夹已叫这个名字就直接使用。也可以手动填写完整路径，如 `D:\应用\RelayMonitor`。首次安装的目标必须是本地磁盘上的新目录或空目录。对照所需空间和目标盘可用空间，点击「立即安装」。已有安装的用户可以[直接更换安装盘](#更换安装盘)。
 3. **按需开启测温。** 在「设置 → 测温与显卡」点「启用后台测温」。首次配置需要确认 `RelaySensorSetup.exe` 的管理员提示，缺少 PawnIO 时还会打开驱动安装器。跳过这一步仍可查看系统提供的性能数据。
 4. 双击桌面的 MINI 小窗或单击托盘图标打开主面板。点「总览 → 工具设置」，在上排分别开关四个工具，点卡片名称进入详情。
+
+## 更换安装盘
+
+已经安装在 C 盘的用户可以用新版安装包迁移，**无需先卸载**。
+
+1. 如需保留本次采样曲线，先按 **Ctrl + E** 导出。右键托盘中的 RELAY 图标，选择「退出 RELAY」。仅关闭主面板时，程序通常仍在运行。
+2. 打开新版安装包，向导会显示当前目录。若只想升级，保留原路径，点「更新安装」。原地升级无需清空目录。改动路径后可以点「恢复原路径」。
+3. 要换到 D 盘，可点「浏览」选择 `D:\应用`，确认路径显示为 `D:\应用\RelayMonitor`，或直接输入完整路径。迁移目标必须是当前账户可以写入的本地新目录或空目录，且不能与原安装目录互相嵌套。安装包请放在目标目录外。核对可用空间后点「迁移并更新」。
+4. 完成后，从 Windows 开始菜单打开 RELAY。向导会尝试更新它管理的开始菜单和桌面快捷方式，以及原来指向该安装的开机启动项。自行创建或修改过的快捷方式请检查目标路径。若任务栏旧图标失效，先取消固定，再从新位置启动 RELAY，右键任务栏上的 RELAY 图标重新固定。
+
+**迁移后 C 盘仍有 RELAY 文件？** 安装目录存放主程序、卸载器、说明、许可和源码包。原目录中自行添加或修改过的文件会保留。个人设置、便笺、头像、插画和缓存继续使用 `%LOCALAPPDATA%\RelayMonitor`。已安装的测温服务仍位于 `%ProgramFiles%\RELAY Sensors`。这些目录不会跟随主程序迁移，具体内容见[本地数据说明](privacy.md#备份之前先了解文件内容)。
 
 ## 从哪里开始设置
 
@@ -26,6 +37,7 @@ RELAY 是一款采用《明日方舟：终末地》美术风格的非官方 Wind
 
 | 想做什么 | 打开这里 |
 | --- | --- |
+| 把 RELAY 迁到其他盘 | 退出 RELAY，打开新版安装包，[更换安装盘](#更换安装盘) |
 | 只看某几项性能数据 | 「总览 → 总览指标」「桌面工具 → 选择指标」或「任务栏 → 选择指标」 |
 | 给 MINI 切换横向数据条 | 「桌面工具 → 窗口布局」 |
 | 单独找回 MINI、天气卡片或便笺 | 「桌面工具 → 位置与层级」 |
@@ -172,5 +184,5 @@ RELAY 是一款采用《明日方舟：终末地》美术风格的非官方 Wind
 ## 升级、备份与卸载
 
 1. **备份。** 在「设置 → 常规与提醒」点「打开配置目录」，然后从托盘右键菜单选择「退出 RELAY」。备份 `%LOCALAPPDATA%\RelayMonitor` 中的 `layout.json`、`Artwork`、`IslandAvatars`、`OfficialAvatars` 和 `IconPicture.png`（如有）。这些文件可能包含便笺、城市、歌词路径及个人图片，请勿随安装包分享。
-2. **升级。** 完全退出 RELAY 后运行新版安装包，点击「更新安装」。关闭主面板时默认仍在后台监测。若计划回到 [2.16.0 兼容测试版](https://github.com/hansong1994/RELAY-Monitor/releases/tag/v2.16.0) 或 [2.15.2 正式版](https://github.com/hansong1994/RELAY-Monitor/releases/tag/v2.15.2)，请先另存新版配置和便笺。旧版无法读取多条便笺或三个窗口的独立位置。
+2. **升级。** 退出 RELAY 后运行新版安装包，保留当前目录点击「更新安装」，或[选择新目录迁移](#更换安装盘)。[2.20.0](https://github.com/hansong1994/RELAY-Monitor/releases/tag/v2.20.0) 及更早的安装包只支持默认目录。若计划回到 [2.16.0 兼容测试版](https://github.com/hansong1994/RELAY-Monitor/releases/tag/v2.16.0) 或 [2.15.2 正式版](https://github.com/hansong1994/RELAY-Monitor/releases/tag/v2.15.2)，请先另存新版配置和便笺。这两个版本无法读取多条便笺或三个窗口的独立位置。
 3. **卸载。** 若需一并移除测温服务，先在「设置 → 测温与显卡」点「移除测温服务」并确认管理员提示。此操作影响整台电脑上的其他用户。只想为当前账户停用时，请选「停止测温」。退出 RELAY 后，在 Windows 10「设置 → 应用 → 应用和功能」或 Windows 11「设置 → 应用 → 已安装的应用」中卸载主程序。仅卸载主程序会保留测温服务、个人配置和图片，共享的 PawnIO 驱动由系统另行管理。

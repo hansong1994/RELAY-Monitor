@@ -56,6 +56,7 @@ namespace RelaySetup
         private readonly string folder;
         private readonly Stack<Action> undo = new Stack<Action>();
         private readonly List<string> obsolete = new List<string>();
+        private string movedFrom;
         private bool committed;
         internal readonly List<string> Preserved = new List<string>();
 
@@ -92,6 +93,29 @@ namespace RelaySetup
         {
             File.Move(temp, path);
             undo.Push(delegate { File.Delete(path); });
+        }
+
+        // Backups stay beside the original files on their own volume. No
+        // cross-drive rename is needed and one undo stack covers both sides.
+        internal void InstallOrMove(Payload package, Payload previous, string previousFolder, Action updateLinks = null)
+        {
+            bool existing = previous.Lines.Length > 0;
+            bool moving = existing && !string.Equals(folder, previousFolder, StringComparison.OrdinalIgnoreCase);
+            InstallPath.CheckTarget(folder, package.Size, existing && !moving);
+            if (moving)
+            {
+                InstallPath.Available(previousFolder);
+                if (!Directory.Exists(previousFolder))
+                    throw new IOException("找不到原安装目录。请先连接原磁盘，或在原路径修复安装后再迁移。");
+                if (folder.StartsWith(previousFolder + "\\", StringComparison.OrdinalIgnoreCase))
+                    throw new IOException("请选择原安装目录之外的文件夹。");
+            }
+            Install(package, moving ? new Payload(null) : previous);
+            if (updateLinks != null) updateLinks();
+            if (!moving) return;
+            movedFrom = previousFolder;
+            foreach (var item in previous.Hash)
+                RemoveKnown(movedFrom, item.Key, item.Value);
         }
 
         internal void Install(Payload package, Payload previous)
@@ -133,7 +157,7 @@ namespace RelaySetup
                     Put(item.Value, target);
                 }
                 foreach (string old in previous.Hash.Keys)
-                    if (!staged.ContainsKey(old)) RemoveKnown(old, previous.Hash[old]);
+                    if (!staged.ContainsKey(old)) RemoveKnown(folder, old, previous.Hash[old]);
             }
             finally
             {
@@ -162,13 +186,13 @@ namespace RelaySetup
                     undo.Push(delegate { File.Move(temp, path); });
                     continue;
                 }
-                RemoveKnown(item.Key, item.Value);
+                RemoveKnown(folder, item.Key, item.Value);
             }
         }
 
-        private void RemoveKnown(string name, string expected)
+        private void RemoveKnown(string directory, string name, string expected)
         {
-            string target = Path.Combine(folder, name);
+            string target = Path.Combine(directory, name);
             if (!File.Exists(target)) return;
             Guard(target);
             if (Payload.Digest(target) == expected) MoveAside(target);
@@ -184,6 +208,7 @@ namespace RelaySetup
                 catch (IOException) { Preserved.Add(old); }
                 catch (UnauthorizedAccessException) { Preserved.Add(old); }
             }
+            if (movedFrom != null) TryRemoveEmpty(movedFrom);
         }
 
         internal static void TryRemoveEmpty(string path)

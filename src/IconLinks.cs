@@ -60,7 +60,8 @@ namespace Relay
             {
                 string local = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
                 if (string.IsNullOrEmpty(local) || !Same(Prefs.Folder, Path.Combine(local, "RelayMonitor"))) return 0;
-                string folder = Path.Combine(local, "Programs", "RelayMonitor");
+                string folder = Path.GetDirectoryName(typeof(IconLinks).Assembly.Location);
+                if (string.IsNullOrEmpty(folder)) return 0;
                 string app = Path.Combine(folder, "Relay.exe");
                 int flags = ManagedLinks(folder, app);
                 if (flags == 0) return 0;

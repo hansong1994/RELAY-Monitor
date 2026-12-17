@@ -13,7 +13,7 @@ $options = @('/nologo','/target:exe','/platform:x64','/codepage:65001',"/out:$ve
 foreach ($lib in @('WindowsBase','PresentationCore','PresentationFramework')) {
     $options += "/r:$framework\WPF\$lib.dll"
 }
-& "$framework\csc.exe" @options '/r:Microsoft.CSharp.dll' "/win32manifest:$PSScriptRoot\Setup.manifest" "$PSScriptRoot\..\PlatformSupport.cs" "$PSScriptRoot\Deploy.cs" "$PSScriptRoot\Links.cs" "$PSScriptRoot\Verify.cs"
+& "$framework\csc.exe" @options '/r:Microsoft.CSharp.dll' "/win32manifest:$PSScriptRoot\Setup.manifest" "$PSScriptRoot\..\PlatformSupport.cs" "$PSScriptRoot\InstallPath.cs" "$PSScriptRoot\Deploy.cs" "$PSScriptRoot\Links.cs" "$PSScriptRoot\Verify.cs"
 if ($LASTEXITCODE) { throw 'Verification tool compilation failed.' }
 & $verify $setup $work
 if ($LASTEXITCODE) { throw "Verification failed. See $work." }
