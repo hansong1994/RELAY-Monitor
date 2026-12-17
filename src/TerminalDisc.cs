@@ -8,7 +8,10 @@ namespace Relay {
     internal partial class Main {
         internal sealed partial class Terminal {
             const double HubX=532, HubY=293;
-            readonly AxisAngleRotation3D pitch=new AxisAngleRotation3D(new Vector3D(1,0,0),-13);
+            internal static readonly int[][] LightArcs={
+                new[]{125,46},new[]{174,32},new[]{210,32},new[]{300,38},new[]{344,49}
+            };
+            readonly AxisAngleRotation3D pitch=new AxisAngleRotation3D(new Vector3D(1,0,0),RestPitch);
             readonly AxisAngleRotation3D yaw=new AxisAngleRotation3D(new Vector3D(0,1,0),0);
             DiffuseMaterial chart;
             static Point RingPoint(double angle,double radius){
@@ -46,7 +49,7 @@ namespace Relay {
             static Brush RingFace(){
                 // A single reusable texture keeps all the small graduations
                 // on the same plane, even at a steep angle during opening.
-                const int n=292;
+                const double n=Rim;
                 var art=new DrawingGroup();
                 using(var dc=art.Open()){
                     dc.PushTransform(new TranslateTransform(n,n));
@@ -82,24 +85,23 @@ namespace Relay {
             }
             void BuildDisc(){
                 var scene=new Viewport3D{IsHitTestVisible=false,ClipToBounds=false};
-                const double distance=1400;
-                scene.Camera=new PerspectiveCamera(new Point3D(0,0,distance),new Vector3D(0,0,-1),
-                    new Vector3D(0,1,0),2*Math.Atan(W/(2*distance))*180/Math.PI){NearPlaneDistance=850,FarPlaneDistance=1900};
+                scene.Camera=new PerspectiveCamera(new Point3D(0,0,Eye),new Vector3D(0,0,-1),
+                    new Vector3D(0,1,0),2*Math.Atan(W/(2*Eye))*180/Math.PI){NearPlaneDistance=850,FarPlaneDistance=1900};
                 var assembly=new Model3DGroup();
                 assembly.Children.Add(new AmbientLight(Colors.White));
-                Band(assembly,292,-85,292,0,Ramp("#424A48","#0C1113",39));
-                Band(assembly,282,-86,292,-85,B("#373C3F"));
-                Band(assembly,248,0,292,0,RingFace());
-                Band(assembly,248,-44,248,0,Ramp("#080B0D","#282D30",97));
-                chart=Band(assembly,0,-44,248,-44,Dark);
-                Band(assembly,247.2,.7,248.4,.7,B("#DAAB52"));
-                Band(assembly,289.4,.6,290.1,.6,B("#707C7D"));
-                foreach(var arc in new[]{new[]{125,45},new[]{176,30},new[]{212,30},new[]{300,38},new[]{344,49}}){
-                    Band(assembly,269,0,269,7,B("#89928E"),arc[0],arc[1]);
-                    Band(assembly,269,7,275,7,B("#F5F5F0"),arc[0],arc[1]);
+                Band(assembly,Rim,-85,Rim,0,Ramp("#424A48","#0C1113",39));
+                Band(assembly,282,-86,Rim,-85,B("#373C3F"));
+                Band(assembly,Well,0,Rim,0,RingFace());
+                Band(assembly,Well,-44,Well,0,Ramp("#080B0D","#282D30",97));
+                chart=Band(assembly,0,-44,Well,-44,Dark);
+                Band(assembly,Well-.8,.7,Well+.4,.7,B("#DAAB52"));
+                Band(assembly,Rim-2.6,.6,Rim-1.9,.6,B("#707C7D"));
+                foreach(var arc in LightArcs){
+                    Band(assembly,LightRadius-3,0,LightRadius-3,LightZ,B("#89928E"),arc[0],arc[1]);
+                    Band(assembly,LightRadius-3,LightZ,LightRadius+3,LightZ,B("#F5F5F0"),arc[0],arc[1]);
                 }
                 foreach(int a in new[]{119,171,208,242,297,339,396})
-                    Band(assembly,269,7,275,7,Yellow,a,2);
+                    Band(assembly,LightRadius-3,LightZ,LightRadius+3,LightZ,Yellow,a,2);
                 var transform=new Transform3DGroup();
                 transform.Children.Add(new RotateTransform3D(pitch));
                 transform.Children.Add(new RotateTransform3D(yaw));

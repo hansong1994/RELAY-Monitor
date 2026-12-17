@@ -3,7 +3,6 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
-using System.Windows.Media.Animation;
 using System.Windows.Media.Effects;
 using System.Windows.Shapes;
 
@@ -13,6 +12,17 @@ namespace Relay {
             readonly Grid instruments=new Grid(), dock=new Grid();
             TextBlock watt,energyTitle,downlink,uplink;
 
+            readonly Path guides=new Path{Stroke=B("#3AA4B6B7"),StrokeThickness=.85,IsHitTestVisible=false};
+            void ProjectGuides(){
+                var lines=new GeometryGroup();
+                foreach(double radius in new[]{KeyRadius-14,KeyRadius+2*TileW+RailGap+14,519}){
+                    var ring=projection.Circle(radius);
+                    var center=new Point(ring.cx,ring.cy);
+                    lines.Children.Add(new EllipseGeometry(center,ring.radii.Width,ring.radii.Height){
+                        Transform=new RotateTransform(ring.angle,center.X,center.Y)});
+                }
+                lines.Freeze();guides.Data=lines;
+            }
             void OrbitBackdrop(){
                 Add(scenery,Box(Ramp("#E0050C0F","#AD0A1012",75)));
                 var halo=new RadialGradientBrush{
@@ -25,22 +35,20 @@ namespace Relay {
                 using(var dc=linework.Open()){
                     dc.DrawRectangle(Ghost,null,new Rect(0,0,W,D));
                     dc.PushClip(new RectangleGeometry(new Rect(0,0,W,D)));
-                    foreach(double r in new[]{321d,486,518})
-                        dc.DrawEllipse(null,new Pen(B("#3AA4B6B7"),.85),new Point(HubX,HubY+36),r,r);
                     var wire=new Pen(B("#36C9D6DA"),.8);
                     dc.DrawLine(wire,new Point(55,601),new Point(267,-20));
                     dc.DrawLine(wire,new Point(785,-40),new Point(1100,214));
                     var pen=new Pen(B("#9DE1EFEC"),1);
-                    foreach(var c in new[]{new Point(90,165),new Point(334,177),new Point(79,427),new Point(717,401),
-                        new Point(238,18),new Point(984,515),new Point(366,556),new Point(707,42)}){
+                    foreach(var c in new[]{new Point(58,159),new Point(334,177),new Point(33,427),new Point(717,401),
+                        new Point(238,18),new Point(1004,523),new Point(366,556),new Point(707,42)}){
                         dc.DrawLine(pen,new Point(c.X-6,c.Y),new Point(c.X+6,c.Y));
                         dc.DrawLine(pen,new Point(c.X-1,c.Y-6),new Point(c.X+1,c.Y+6));
                     }
-                    dc.DrawEllipse(null,new Pen(Yellow,1),new Point(978,477),5,5);
                     dc.Pop();
                 }
                 linework.Freeze();
                 Add(scenery,new Image{Source=new DrawingImage(linework),Stretch=Stretch.Fill});
+                Add(mapArt,guides);
             }
 
             void OrbitHeader(){
@@ -131,40 +139,60 @@ namespace Relay {
                 DockButton(false);DockButton(true);
             }
 
-            void DockButton(bool right){
-                const string shape="M1 1L105 1 129 7 181 7Q186 7 186 13L186 61Q186 66 180 66Q72 65 1 1Z";
-                var face=new Grid{Width=188,Height=68};
-                var body=new Grid{Width=188,Height=68};
-                var path=Geometry.Parse(shape);path.Freeze();
-                var backing=new Path{Data=path,Fill=B("#E9070A0A"),StrokeThickness=5,Stroke=B("#BE0A0B09")};
-                Add(body,backing);
-                Add(body,face);
-                var metal=Ramp("#AA8803","#53440C",86);
-                var plate=Add(face,new Path{Data=path,Fill=metal,Stroke=Yellow,StrokeThickness=1.6});
-                var edge=Add(face,new Path{Data=Geometry.Parse("M74 46H183V63 Q122 62 74 46Z"),Fill=Yellow});
-                if(right){
-                    foreach(var element in new[]{backing,plate,edge})element.RenderTransform=new ScaleTransform(-1,1,94,34);
+            readonly Path[] dockBack=new Path[2],dockPlate=new Path[2],dockStripe=new Path[2];
+            const double DockWidth=177, DockHeight=72;
+            static Geometry DockContour(Ring ring,bool right,bool stripe,double originX,double originY){
+                double sign=right?1:-1;
+                double top=DockTop+(stripe?45:1),y=top-originY;
+                double cx=HubX-originX,neck=stripe?8:5;
+                double x=cx+sign*neck;
+                var tip=new Point(ring.X(top,right)-originX,y);
+                var arc=new StreamGeometry();
+                using(var g=arc.Open()){
+                    g.BeginFigure(tip,true,true);
+                    if(!stripe){
+                        g.LineTo(new Point(cx+sign*76,y),true,false);
+                        g.LineTo(new Point(cx+sign*49,y+6),true,false);
+                        g.LineTo(new Point(x+sign*5,y+6),true,false);
+                        g.QuadraticBezierTo(new Point(x,y+6),new Point(x,y+11),true,false);
+                    }else g.LineTo(new Point(x,y),true,false);
+                    double bottom=ring.Bottom(x+originX)-originY;
+                    g.LineTo(new Point(x,bottom-4),true,false);
+                    g.QuadraticBezierTo(new Point(x,bottom),new Point(x+sign*4,ring.Bottom(x+originX+sign*4)-originY),true,false);
+                    ring.Arc(g,tip,right?SweepDirection.Counterclockwise:SweepDirection.Clockwise);
                 }
-                At(face,Stripes(28,6,B("#80181714")),right?10:150,50,28,6);
+                arc.Freeze();return arc;
+            }
+            internal static Geometry SampleOrbitDock(bool right){
+                return DockContour(RestView.Circle(DockRadius),right,false,0,0);
+            }
+            static double DockX(bool right){return right?HubX:HubX-DockWidth;}
+            void ProjectDock(){
+                var outer=projection.Circle(DockRadius);
+                var trim=projection.Circle(DockRadius-3);
+                for(int i=0;i<2;i++){
+                    bool right=i==1;
+                    dockBack[i].Data=dockPlate[i].Data=DockContour(outer,right,false,DockX(right),DockTop);
+                    dockStripe[i].Data=DockContour(trim,right,true,DockX(right),DockTop);
+                }
+            }
+            void DockButton(bool right){
+                int i=right?1:0;
+                var body=new Grid{Width=DockWidth,Height=DockHeight};
+                var metal=Ramp("#AA8803","#53440C",86);
+                dockBack[i]=Add(body,new Path{Fill=B("#E9070A0A"),StrokeThickness=5,Stroke=B("#BE0A0B09"),StrokeLineJoin=PenLineJoin.Round});
+                dockPlate[i]=Add(body,new Path{Fill=metal,Stroke=Yellow,StrokeThickness=1.6,StrokeLineJoin=PenLineJoin.Round});
+                dockStripe[i]=Add(body,new Path{Fill=Yellow});
+                At(body,Stripes(28,6,B("#80181714")),right?12:DockWidth-40,50,28,6);
+                var face=Add(body,new Grid{IsHitTestVisible=false});
                 var symbol=Symbol(right?"M0 16H5V28H0Z M9 11H14V28H9Z M18 16H23V28H18Z M27 7H32V28H27Z M0 10L10 1 20 8 28 0H21V-4H34V9H30V3L21 14 11 7 3 14Z":
                     "M11 0H23V10H11Z M15 12H19V16H30V21H26V19H8V21H4V16H15Z M0 22H12V32H0Z M22 22H34V32H22Z",23,White);
-                At(face,symbol,right?102:57,15,26,24);
+                At(face,symbol,right?86:DockWidth-110,12,24,24);
                 string label=right?"资源详情":"进程管理";
-                At(face,Center(T(label,16,White,true)),right?15:87,12,81,29);
-                var button=Keycap(label,body,()=>PanelPage(right?1:2),188,68);
-                button.Template=TransparentButton();
-                var lift=new TranslateTransform();
-                face.RenderTransform=lift;
-                Action update=delegate{
-                    bool on=button.IsMouseOver||button.IsKeyboardFocused;
-                    plate.Fill=on?B("#BD9A04"):metal;
-                    if(Motion)lift.BeginAnimation(TranslateTransform.YProperty,
-                        new DoubleAnimation(on?-4:0,TimeSpan.FromMilliseconds(100)));
-                };
-                button.MouseEnter+=delegate{update();};
-                button.MouseLeave+=delegate{update();};
-                button.IsKeyboardFocusedChanged+=delegate{update();};
-                At(dock,button,right?536:341,466,188,68);
+                At(face,Center(T(label,16,White,true)),right?12:DockWidth-84,11,72,29);
+                var active=B("#BD9A04");
+                var button=PortAction(label,()=>PanelPage(right?1:2),body,face,on=>dockPlate[i].Fill=on?active:metal);
+                At(dock,button,DockX(right),DockTop,DockWidth,DockHeight);
             }
             void UpdateOrbit(){
                 var battery=host.test?null:IslandBattery.Read();

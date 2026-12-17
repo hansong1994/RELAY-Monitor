@@ -60,7 +60,7 @@ namespace Relay {
                     options.Template=TransparentButton();options.Content=plate;
                     options.MouseEnter+=delegate{plate.BorderBrush=Yellow;};
                     options.MouseLeave+=delegate{plate.BorderBrush=Mist;};
-                    At(pieces,options,239,418,163,27);
+                    At(pieces,options,251,418,163,27);
                 }else At(pieces,options,451,469,137,26);
             }
             // Keep the hit targets on the 2D overlay so focus, tooltips and

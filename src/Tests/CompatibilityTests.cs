@@ -7,6 +7,7 @@ using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Media;
+using System.Windows.Media.Media3D;
 using System.Windows.Media.Imaging;
 using Space = Relay.Taskbar.Space;
 
@@ -469,11 +470,95 @@ namespace Relay
                 canvas.Measure(size); canvas.Arrange(new Rect(size)); canvas.UpdateLayout();
                 SavePreview(canvas, size, "terminal-" + suffix, suffix == "orbit" ? 2 : 1);
             }
+            static readonly Pen seamProbe = new Pen(Brushes.Black, .3);
+            void CheckSeams(ArcCard card, int column, double top)
+            {
+                bool right = column != 0;
+                var track = projection.Column(column);
+                double h = card.key.Height;
+                var anchor = card.surface.TranslatePoint(new Point(), mapArt);
+                var center = new Point(track.Middle(top + h / 2), top + h / 2);
+                var hit = VisualTreeHelper.HitTest(home, mapArt.TranslatePoint(center, home));
+                CompatibilityTests.Require(hit != null && card.key.IsAncestorOf(hit.VisualHit), "arc key hit area");
+                foreach (bool rear in new[] { false, true })
+                {
+                    var curve = rear ? card.surface.back : card.surface.outline;
+                    var band = projection.Column(column, rear);
+                    foreach (double fraction in new[] { .16, .5, .84 })
+                    {
+                        double y = top + fraction * h + (rear ? 6 : 0);
+                        foreach (double x in new[] { band.L(y), band.R(y) })
+                        {
+                            var sample = new Point(x - anchor.X, y - anchor.Y);
+                            CompatibilityTests.Require(x > 0 && x < W && curve.StrokeContains(seamProbe, sample, .01,
+                                ToleranceType.Absolute), "projected card seam column " + column + " at " + sample);
+                        }
+                        double edge = projection.Circle(Rim).X(y, right);
+                        CompatibilityTests.Require(right ? band.L(y) > edge : band.R(y) < edge, "card clears bezel");
+                    }
+                }
+            }
+            void CheckProjection()
+            {
+                var scene = mapArt.Children.OfType<Viewport3D>().Single();
+                var model = (ModelVisual3D)scene.Children[0];
+                foreach (var aimPoint in new[] { new Vector(), new Vector(1, 1), new Vector(-1, 1),
+                    new Vector(-1, -1), new Vector(1, -1) })
+                {
+                    offset = aimPoint;
+                    Project();
+                    foreach (double position in new[] { 0, 1.5, 4 })
+                    {
+                        SetRail(position);
+                        canvas.UpdateLayout();
+                        // Independent check against WPF's actual camera/viewport, including
+                        // the mesh transform and the raised white conductor contacts.
+                        var camera = model.TransformToAncestor(mapArt);
+                        foreach (var r in new[] { Rim, LightRadius, KeyRadius + 3, DockRadius })
+                        {
+                            double z = r == LightRadius ? LightZ : 0;
+                            var ring = projection.Circle(r, z);
+                            for (int degrees = 0; degrees < 360; degrees += 10)
+                            {
+                                var p = RingPoint(degrees, r);
+                                var q = camera.Transform(model.Content.Transform.Transform(new Point3D(p.X, -p.Y, z)));
+                                double dx = q.X - ring.cx, dy = q.Y - ring.cy;
+                                double error = Math.Abs(ring.xx * dx * dx + 2 * ring.xy * dx * dy + ring.yy * dy * dy - 1);
+                                CompatibilityTests.Require(error < 1e-6, "WPF projection mismatch " + error);
+                            }
+                        }
+                        for (int i = 0; i < portCards.Length; i++) CheckSeams(portCards[i], 0, PortY(i));
+                        for (int i = 0; i < railRows.Count; i++)
+                        {
+                            double top = RailY(i - position);
+                            if (top + TileH * .5 < RailTop || top + TileH * .5 > RailTop + RailHeight) continue;
+                            CheckSeams(railRows[i].first, 1, top);
+                            CheckSeams(railRows[i].second, 2, top);
+                        }
+                        for (int i = 0; i < 2; i++)
+                        {
+                            foreach (double d in new[] { 18d, 60, 100, 145 })
+                            {
+                                double x = HubX + (i == 0 ? -d : d);
+                                var pt = new Point(x, projection.Circle(DockRadius).Bottom(x));
+                                var local = mapArt.TranslatePoint(pt, dockPlate[i]);
+                                CompatibilityTests.Require(dockPlate[i].Data.StrokeContains(seamProbe, local, .01,
+                                    ToleranceType.Absolute), "lower button follows the projected inner rim");
+                            }
+                        }
+                    }
+                    if (aimPoint.X == -1 && aimPoint.Y == 1) CaptureScene("tilted");
+                }
+                RestCamera();
+                SetRail(0);
+                Console.WriteLine("PASS   orbit seams and hit areas, 5 camera positions and 3 scroll offsets");
+            }
             internal void ValidateScene()
             {
                 CompatibilityTests.Require(host.test && !IsVisible && !Motion && orbit &&
                     chart != null && railRows.Count == 9 && !timer.IsEnabled, "isolated terminal scene");
                 CaptureScene("orbit");
+                CheckProjection();
                 for (int n = 5; n <= 10; n++)
                 {
                     var sites = OrbitSites(n);

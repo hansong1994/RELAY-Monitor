@@ -94,41 +94,35 @@ namespace Relay {
             };
             update();if(!ready)Watch(update);
         }
-        static void SampleCard(Canvas scene,string glyph,double x,double y,double skew,bool large){
-            double width=large?39:21,height=large?23:19;
-            var shadow=SampleAt(scene,Box(B("#B2181C1D"),null,height,width),x-2,y+2);
-            shadow.BorderBrush=B("#85FFFFFF");shadow.BorderThickness=new Thickness(.7);
-            var symbol=I(glyph,large?14:11,Ink);symbol.HorizontalAlignment=H.Center;
-            var face=SampleAt(scene,Box(Paper,symbol,height,width),x,y);
-            face.CornerRadius=shadow.CornerRadius=new CornerRadius(2);
-            face.RenderTransform=shadow.RenderTransform=new SkewTransform(skew,0);
-            symbol.RenderTransform=new SkewTransform(-skew,0);
-            face.RenderTransformOrigin=shadow.RenderTransformOrigin=symbol.RenderTransformOrigin=new Point(.5,.5);
+        static void SampleCard(Canvas scene,string glyph,int column,int row){
+            var key=Terminal.SampleOrbitCard(column,row);
+            var bounds=key.Bounds;
+            Add(scene,new System.Windows.Shapes.Path{
+                Data=Terminal.SampleOrbitCard(column,row,true),Fill=B("#B2181C1D"),Stroke=B("#85FFFFFF"),StrokeThickness=2
+            });
+            Add(scene,new System.Windows.Shapes.Path{Data=key,Fill=Paper,Stroke=Ink,StrokeThickness=2});
+            var symbol=I(glyph,column==0?46:36,Ink);symbol.HorizontalAlignment=H.Center;
+            SampleAt(scene,Box(Ghost,symbol,bounds.Height,bounds.Width),bounds.Left,bounds.Top);
         }
-        // Use the real pin coordinates at 30% scale. No application scan or
-        // user details are needed to show the two layouts in Settings.
+        // Use the resting projection at 30% scale without opening a live terminal.
         void OrbitSample(Canvas scene,Canvas background){
             scene.UseLayoutRounding=false;
             TextOptions.SetTextFormattingMode(scene,TextFormattingMode.Ideal);
-            var dial=SampleAt(background,Box(B("#D5111619"),null,168,168),76,4);
-            dial.CornerRadius=new CornerRadius(84);
-            SampleRelief(background,89,17,142);
-            SampleAt(background,new System.Windows.Shapes.Path{
-                Data=Geometry.Parse("M94,137 A82,82 0 0 1 78,91 M78,84 A82,82 0 0 1 118,18 M202,18 A82,82 0 0 1 240,69 M241,76 A82,82 0 0 1 226,137"),
-                Stroke=Paper,StrokeThickness=2
-            },0,0);
-            var ring=SampleAt(background,Box(Ghost,null,150,150),85,13);
-            ring.CornerRadius=new CornerRadius(75);ring.BorderThickness=new Thickness(.6);ring.BorderBrush=B("#AAC6AA5A");
+            var scale=new ScaleTransform(.3,.3);scale.Freeze();
+            var dial=Add(background,new Canvas{Width=1040,Height=600,RenderTransform=scale});
+            var keys=Add(scene,new Canvas{Width=1040,Height=600,RenderTransform=scale});
+            Add(dial,new System.Windows.Shapes.Path{Data=Terminal.SampleOrbitRing(292,0),Fill=B("#D5111619")});
+            var map=Add(dial,new Canvas{Width=1040,Height=600,Clip=Terminal.SampleOrbitRing(248,-44)});
+            var area=map.Clip.Bounds;
+            SampleRelief(map,area.X,area.Y+(area.Height-area.Width)/2,area.Width);
+            Add(dial,new System.Windows.Shapes.Path{Data=Terminal.SampleOrbitRing(248,.7),Stroke=B("#AAC6AA5A"),StrokeThickness=2});
+            foreach(var arc in Terminal.LightArcs)
+                Add(dial,new System.Windows.Shapes.Path{Data=Terminal.SampleOrbitRing(272,7,arc[0],arc[1]),Stroke=Paper,StrokeThickness=6});
             SampleAt(scene,EndfieldLogo(12,Yellow),9,8);
             string[] icons={"\uECAA","\uE8B7","\uE9D9","\uE713"};
-            for(int i=0;i<4;i++)
-                SampleCard(scene,icons[i],new[]{32,21,15,21}[i],29+i*27,new[]{-24,-12,0,14}[i],true);
+            for(int i=0;i<icons.Length;i++)SampleCard(keys,icons[i],0,i);
             string[] apps={"\uE770","\uE896","\uE8A5","\uEB9F","\uE74D","\uE8EF","\uE70B","\uE9D9","\uE767","\uE701"};
-            for(int i=0;i<apps.Length;i++){
-                int n=i/2;
-                SampleCard(scene,apps[i],new[]{246,253,256,252,243}[n]+25*(i%2),37+23*n,
-                    new[]{15,8,0,-8,-15}[n],false);
-            }
+            for(int i=0;i<apps.Length;i++)SampleCard(keys,apps[i],1+i%2,i/2);
             var slide=SampleAt(scene,Box(artwork.Cover(true),null,24,66),222,6);
             slide.BorderBrush=Yellow;slide.BorderThickness=new Thickness(1,1,0,0);
             slide.RenderTransform=new SkewTransform(10,0);
@@ -137,11 +131,11 @@ namespace Relay {
             account.BorderThickness=new Thickness(0,0,1,1);account.BorderBrush=Yellow;
             var power=I("\uE7E8",10,White);power.HorizontalAlignment=H.Center;
             SampleAt(scene,Box(AlarmRed,power,14,14),11,147);
-            SampleAt(scene,new System.Windows.Shapes.Path{
-                Data=Geometry.Parse("M103,136 H158 V155 Q127,155 103,136 Z M162,136 H217 Q193,155 162,155 Z"),
-                Fill=Yellow,Stroke=Ink,StrokeThickness=1
-            },0,0);
-            SampleAt(scene,I("\uE8B7",10,Ink),135,139);SampleAt(scene,I("\uE9D9",10,Ink),175,139);
+            foreach(bool right in new[]{false,true}){
+                Add(keys,new System.Windows.Shapes.Path{Data=Terminal.SampleOrbitDock(right),Fill=Yellow,Stroke=Ink,StrokeThickness=3});
+                var symbol=I(right?"\uE9D9":"\uE8B7",33,Ink);symbol.HorizontalAlignment=H.Center;
+                SampleAt(keys,Box(Ghost,symbol,44,44),right?575:445,469);
+            }
             var pieces=Add(scene,new Canvas());
             int count=0;
             Action draw=delegate{

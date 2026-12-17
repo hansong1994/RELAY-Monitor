@@ -5,14 +5,12 @@ using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Media.Animation;
-using System.Windows.Media.Media3D;
 
 namespace Relay {
     internal partial class Main {
         internal sealed partial class Terminal {
-            readonly TranslateTransform portShift=new TranslateTransform(),railShift=new TranslateTransform();
             readonly TranslateTransform markerShift=new TranslateTransform(),dialShift=new TranslateTransform();
-            readonly TranslateTransform readoutShift=new TranslateTransform(),dockShift=new TranslateTransform();
+            readonly TranslateTransform readoutShift=new TranslateTransform();
             readonly Stopwatch stepClock=new Stopwatch();
             Vector aim,offset,speed;
             bool trackingCamera,collapsing;
@@ -62,13 +60,17 @@ namespace Relay {
             }
             void Project(){
                 yaw.Angle=offset.X*3.3;
-                pitch.Angle=-13-offset.Y*2.4;
+                pitch.Angle=RestPitch-offset.Y*2.4;
                 Shift(markerShift,-3.8);
                 Shift(dialShift,2);
-                Shift(portShift,5);
-                Shift(railShift,5);
-                Shift(dockShift,6);
                 Shift(readoutShift,8);
+                if(railRows.Count==0)return;
+                projection=new Projection(pitch.Angle,yaw.Angle);
+                ProjectGuides();
+                ProjectPort();
+                ProjectDock();
+                ProjectRailClip();
+                SetRail(railPosition);
             }
             void Shift(TranslateTransform transform,double depth){
                 transform.X=offset.X*depth;transform.Y=offset.Y*depth*.62;
@@ -91,7 +93,7 @@ namespace Relay {
                     new CubicEase{EasingMode=EasingMode.EaseOut}));
                 return frames;
             }
-            void RevealLayer(Grid part,TranslateTransform drift,double x,double y,int delay){
+            void RevealLayer(Grid part,TranslateTransform drift,double y,int delay){
                 var shift=new TranslateTransform();
                 var group=new TransformGroup();group.Children.Add(drift);group.Children.Add(shift);
                 part.RenderTransform=group;
@@ -102,19 +104,25 @@ namespace Relay {
                     Duration=TimeSpan.FromMilliseconds(delay+112),FillBehavior=FillBehavior.Stop};
                 lockout.KeyFrames.Add(new DiscreteBooleanKeyFrame(false,TimeSpan.Zero));
                 part.BeginAnimation(IsHitTestVisibleProperty,lockout);
-                shift.BeginAnimation(TranslateTransform.XProperty,Transition(x,0,230,delay));
-                shift.BeginAnimation(TranslateTransform.YProperty,Transition(y,0,230,delay));
+                int start=drift==dialShift?0:delay;
+                shift.BeginAnimation(TranslateTransform.YProperty,Transition(y,0,230,start));
                 part.BeginAnimation(OpacityProperty,Transition(0,(double)part.GetAnimationBaseValue(OpacityProperty),165,delay));
             }
             void StartScene(){
                 RestCamera();
-                RevealLayer(mapArt,dialShift,0,24,0);
-                RevealLayer(pieces,markerShift,0,16,120);
-                RevealLayer(PortLayer,portShift,72,0,100);
-                RevealLayer(RailLayer,railShift,-64,0,135);
-                RevealLayer(instruments,readoutShift,0,-11,151);
-                RevealLayer(dock,dockShift,0,38,120);
-                if(Motion)pitch.BeginAnimation(AxisAngleRotation3D.AngleProperty,Transition(-52,-13,350));
+                RevealLayer(mapArt,dialShift,24,0);
+                RevealLayer(pieces,markerShift,16,120);
+                RevealLayer(PortLayer,dialShift,24,100);
+                RevealLayer(RailLayer,dialShift,24,135);
+                RevealLayer(instruments,readoutShift,-11,151);
+                RevealLayer(dock,dialShift,24,120);
+                // A single entrance transform keeps projected edges attached
+                // even during the first and last frames of the animation.
+                if(Motion){
+                    var open=new ScaleTransform(1,1,HubX,HubY);
+                    canvas.RenderTransform=open;
+                    open.BeginAnimation(ScaleTransform.ScaleYProperty,Transition(.81,1,315));
+                }
             }
             void CollapseMenu(){
                 if(!Motion||drawer.IsVisible){Dismiss();return;}
@@ -122,7 +130,10 @@ namespace Relay {
                 collapsing=true;
                 canvas.IsHitTestVisible=false;
                 StopCamera();
-                pitch.BeginAnimation(AxisAngleRotation3D.AngleProperty,Transition(pitch.Angle,-46,154));
+                var open=canvas.RenderTransform as ScaleTransform;
+                var fold=new ScaleTransform(1,1,HubX,HubY);
+                canvas.RenderTransform=fold;
+                fold.BeginAnimation(ScaleTransform.ScaleYProperty,Transition(open==null?1:open.ScaleY,.83,155));
                 var close=new DoubleAnimation(1,0,TimeSpan.FromMilliseconds(155));
                 close.Completed+=delegate{if(collapsing&&!dismissed&&host.terminal==this)Dismiss();};
                 canvas.BeginAnimation(OpacityProperty,close);
@@ -134,7 +145,6 @@ namespace Relay {
                 canvas.RenderTransform=Transform.Identity;
                 if(!orbit)return;
                 StopRail();
-                pitch.BeginAnimation(AxisAngleRotation3D.AngleProperty,null);
                 RestCamera();
                 foreach(var g in new[]{mapArt,pieces,PortLayer,RailLayer,instruments,dock}){
                     g.BeginAnimation(OpacityProperty,null);

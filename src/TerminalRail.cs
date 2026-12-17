@@ -19,8 +19,13 @@ namespace Relay
             // Keep this layer alive when the application catalogue finishes loading.
             // The camera owns its transform; scrolling only moves the rows inside it.
             readonly Grid RailLayer=new Grid();
-            const int VisibleRows=5, RowPitch=79, TileW=90, TileH=67;
-            readonly List<Grid> railRows=new List<Grid>();
+            const int VisibleRows=5, RowPitch=79, TileW=72, TileH=67;
+            sealed class RailPair {
+                internal Grid row;
+                internal ArcCard first,second;
+                internal TranslateTransform position=new TranslateTransform();
+            }
+            readonly List<RailPair> railRows=new List<RailPair>();
             readonly DispatcherTimer railTimer=new DispatcherTimer(DispatcherPriority.Input)
                 {Interval=TimeSpan.FromMilliseconds(16)};
             Grid railClip, coverStrip, coverGroup;
@@ -49,7 +54,8 @@ namespace Relay
                 At(RailLayer,pencil,748,99,92,23);
 
                 upperKey=RailArrow(true);lowerKey=RailArrow(false);
-                railClip=At(RailLayer,new Grid{ClipToBounds=true,Background=Ghost},738,124,287,400);
+                railClip=At(RailLayer,new Grid{ClipToBounds=true,Background=Ghost},RailLeft,RailTop,W-RailLeft,RailHeight);
+                ProjectRailClip();
                 railClip.PreviewMouseWheel+=(s,e)=>{
                     // Accumulate partial wheel ticks from high-resolution touchpads.
                     if(e.Timestamp-wheelStamp>250||Math.Sign(wheelDelta)!=Math.Sign(e.Delta))wheelDelta=0;
@@ -95,55 +101,43 @@ namespace Relay
                 railTimer.Tick+=EaseRail;
             }
 
-            Grid RailPin(int index)
+            ArcCard RailPin(int index)
             {
                 string id=host.p.MenuPins[index];
                 Entry entry;byId.TryGetValue(id,out entry);
                 string label=entry!=null?entry.Name:id==""?"添加":host.scanning?"读取中":"重新选择";
                 var icon=entry==null?Center(I(id==""?"\uE710":"\uE8B7",25,Ink)):EntryIcon(entry,26,Ink);
-                var key=RailCell(label,icon,()=>Tile(index,entry),entry==null,true);
+                var card=RailCell(label,icon,()=>Tile(index,entry),entry==null,true);
+                var key=card.key;
                 key.ToolTip=label+(assign!=null?"  ·  替换为 "+assign.Name:editing?"  ·  点击更换":"  ·  右键更换");
                 key.MouseRightButtonUp+=(s,e)=>{e.Handled=true;if(assign==null)Browse(index);};
-                var holder=new Grid();
-                Add(holder,key);
                 if(editing&&id!="")
                 {
-                    var remove=Keycap("移除"+label,Center(I("\uE711",11,White)),delegate{Pin(index,"");Display();},21,21,Dark);
-                    At(holder,remove,TileW-20,0,21,21);
+                    var cross=new Border{Background=Dark,CornerRadius=new CornerRadius(9),
+                        Child=Center(I("\uE711",10,White)),BorderBrush=Yellow,BorderThickness=new Thickness(1)};
+                    var remove=Keycap("移除"+label,cross,delegate{Pin(index,"");Display();},18,18);
+                    remove.Template=TransparentButton();
+                    remove.MouseEnter+=delegate{cross.Background=AlarmRed;};
+                    remove.MouseLeave+=delegate{cross.Background=Dark;};
+                    card.remove=remove;remove.RenderTransform=new TranslateTransform();
                     remove.ToolTip="从快捷访问移除";
                 }
-                return holder;
+                return card;
             }
 
-            Button RailLink(string name,string glyph,Action action)
+            ArcCard RailLink(string name,string glyph,Action action)
             {
                 return RailCell(name,Center(I(glyph,25,Ink)),action,false,false);
             }
 
-            Button RailCell(string label,FrameworkElement icon,Action action,bool empty,bool editable)
+            ArcCard RailCell(string label,FrameworkElement icon,Action action,bool empty,bool editable)
             {
-                var faceGrid=GridOf("*","36 21");
-                faceGrid.Width=80;faceGrid.Height=57;
                 icon.HorizontalAlignment=H.Center;icon.VerticalAlignment=V.Center;
                 if(icon is TextBlock)((TextBlock)icon).FontWeight=FontWeights.Bold;
-                Add(faceGrid,icon);
-                Add(faceGrid,Center(T(label,label.Length>5?12:13.5,Ink,true)),0,1);
-                var baseColor=empty?B("#B3DFE1E1"):Ramp("#F9FBFCFB","#E5CECFCD",87);
-                var layer=new Grid{Width=TileW,Height=TileH,Background=Ghost};
-                var plate=new Border{CornerRadius=new CornerRadius(7),BorderBrush=B("#81F0F2EF"),
-                    BorderThickness=new Thickness(1),Background=B("#9B171A1D"),RenderTransform=new TranslateTransform(-4,4)};
-                Add(layer,plate);
-                var surface=Add(layer,new Grid());
+                var fill=empty?B("#B3DFE1E1"):Ramp("#F9FBFCFB","#E5CECFCD",87);
                 var edge=editing||assign!=null?Yellow:B("#D3FAFBF8");
-                var frame=Add(surface,new Border{CornerRadius=new CornerRadius(7),Padding=new Thickness(2),
-                    BorderBrush=edge,BorderThickness=new Thickness(1),Background=B("#88393A38")});
-                var face=new Border{CornerRadius=new CornerRadius(5),Background=baseColor,Child=faceGrid};
-                frame.Child=face;
-                if(!editable)At(surface,Stripes(14,4,B("#A0343739")),7,6,14,4);
-                return PortAction((editing?"更换":assign!=null?"替换":"")+label,action,layer,surface,hot=>{
-                    frame.BorderBrush=hot?Yellow:edge;
-                    face.Background=hot?Yellow:baseColor;
-                });
+                return new ArcCard(this,true,(editing?"更换":assign!=null?"替换":"")+label,
+                    label,action,icon,fill,edge,null,!editable);
             }
 
             Button RailArrow(bool up)
@@ -155,25 +149,38 @@ namespace Relay
                 var key=Keycap(up?"向上滚动快捷入口":"向下滚动快捷入口",panel,
                     ()=>ScrollRail(railGoal+(up?-1:1)),110,22);
                 key.ToolTip=up?"上一行":"下一行";
-                return At(RailLayer,key,up?853:795,up?101:527,110,22);
+                return At(RailLayer,key,up?853:808,up?101:527,110,22);
             }
 
-            void RailRow(FrameworkElement first,FrameworkElement second)
+            void RailRow(ArcCard first,ArcCard second)
             {
-                var row=GridOf("90 9 90");
-                Add(row,first);Add(row,second,2);
-                At(railClip,row,0,0,189,TileH);
+                var pair=new RailPair{first=first,second=second};
+                var row=pair.row=At(railClip,new Grid(),0,0,W-RailLeft,TileH);
+                foreach(var card in new[]{first,second}){
+                    At(row,card.key,0,0,TileW,TileH);
+                    if(card.remove!=null)At(row,card.remove,0,0,18,18);
+                }
                 int index=railRows.Count;
                 row.GotKeyboardFocus+=delegate{
                     if(index<railPosition)ScrollRail(index);
                     else if(index>railPosition+VisibleRows-1)ScrollRail(index-VisibleRows+1);
                 };
-                var transform=new TransformGroup();
-                transform.Children.Add(new SkewTransform());
-                transform.Children.Add(new RotateTransform(-1.65));
-                transform.Children.Add(new TranslateTransform());
-                railRows.Add(row);
-                row.RenderTransformOrigin=new Point(.5,.5);row.RenderTransform=transform;
+                row.RenderTransform=pair.position;
+                railRows.Add(pair);
+            }
+
+            void ProjectRailClip(){
+                // Keep wheel and drag input in the gaps, without placing a
+                // rectangular mouse target over the map behind the curved rail.
+                var inner=projection.Circle(KeyRadius-13);
+                var area=new StreamGeometry();
+                using(var g=area.Open()){
+                    g.BeginFigure(new Point(inner.X(RailTop,true)-RailLeft,0),true,true);
+                    inner.Arc(g,new Point(inner.X(RailTop+RailHeight,true)-RailLeft,RailHeight),SweepDirection.Clockwise);
+                    g.LineTo(new Point(W-RailLeft,RailHeight),true,false);
+                    g.LineTo(new Point(W-RailLeft,0),true,false);
+                }
+                area.Freeze();railClip.Clip=area;
             }
 
             void SetRail(double offset)
@@ -181,22 +188,23 @@ namespace Relay
                 railPosition=offset;
                 upperKey.IsEnabled=offset>.001;
                 lowerKey.IsEnabled=offset<LastRow-.001;
+                var inner=projection.Column(1);
+                var outer=projection.Column(2);
+                var back1=projection.Column(1,true);
+                var back2=projection.Column(2,true);
                 for(int i=0;i<railRows.Count;i++)
                 {
-                    double top=8+(i-offset)*RowPitch;
-                    // Follow a shallow arc, with the outer edge leaning towards
-                    // the tangent. Keep the labels readable at either extreme.
-                    double dy=top+124+TileH*.5-293;
-                    var row=railRows[i];
-                    // Fade off the last few pixels (especially the projecting
-                    // back plates). Keep clipped buttons in the tab sequence.
-                    row.Opacity=Math.Min(1,Math.Max(0,Math.Min(top+TileH,400-top)/20));
-                    row.IsHitTestVisible=row.Opacity>.35;
-                    var transforms=((TransformGroup)row.RenderTransform).Children;
-                    ((SkewTransform)transforms[0]).AngleX=Math.Max(-15,Math.Min(15,-dy*.084));
-                    var move=(TranslateTransform)transforms[2];
-                    move.X=81-.00148*dy*dy;
-                    move.Y=top;
+                    var pair=railRows[i];
+                    double y=RailY(i-offset),top=y-RailTop;
+                    pair.position.Y=top;
+                    double visible=Math.Min(top+TileH,RailHeight-top);
+                    pair.row.Opacity=Math.Min(1,Math.Max(0,visible/20));
+                    pair.row.IsHitTestVisible=pair.row.Opacity>.35;
+                    // Offscreen keys stay in the tab sequence; don't project
+                    // them beyond the ellipse or spend a frame drawing them.
+                    if(visible<=0)continue;
+                    pair.first.Place(inner,back1,y,RailLeft);
+                    pair.second.Place(outer,back2,y,RailLeft);
                 }
             }
 

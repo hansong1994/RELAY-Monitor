@@ -11,6 +11,8 @@ namespace Relay {
     internal partial class Main {
         internal sealed partial class Terminal {
             readonly Grid PortLayer=new Grid();
+            readonly ArcCard[] portCards=new ArcCard[4];
+            Path conductors;
 
             void BuildPort(){
                 PortLayer.Children.Clear();
@@ -22,15 +24,16 @@ namespace Relay {
                 PortTool(285,"切换快捷访问编辑模式",delegate{if(editing||assign!=null)Back();else EditPins();},
                     "M0 4H18L13 9H5V28H24V21L29 16V33H0Z M9 19L24 4 30 10 15 25 8 26Z M26 2L28 0 34 6 32 8Z");
 
-                PortCard(0,170,132,-29,"全部应用",()=>Browse(-1),
+                conductors=Add(PortLayer,new Path{Stroke=B("#9CCED3CF"),StrokeThickness=1.1,IsHitTestVisible=false});
+                PortCard(0,"全部应用",()=>Browse(-1),
                     "M18 0L26 5 18 10 10 5Z M8.5 6.7L16.8 12V21L8.5 16Z M19.2 12L27.5 6.7V16L19.2 21Z " +
                     "M0 21L7.5 17 15.6 22 8 26Z M0 23L7 27.5V36L0 31.5Z M9 27.5L17 23V31.5L9 36Z " +
                     "M20.4 22L28.5 17 36 21 28 26Z M19 23L27 27.5V36L19 31.5Z M29 27.5L36 23V31.5L29 36Z");
-                PortCard(1,136,222,-15,"资源管理器",()=>Run("files"),
+                PortCard(1,"资源管理器",()=>Run("files"),
                     "M0 2H14L18 6H33V10H5L0 27Z M7 12H39L33 31H1Z M12 16L11 19H24L25 16Z");
-                PortCard(2,116,314,-2,"性能总览",()=>Run("monitor"),
+                PortCard(2,"性能总览",()=>Run("monitor"),
                     "M0 20H7L15 5 22 23 27 13H40V18H30L21 35 14 17 10 25H0Z");
-                PortCard(3,132,406,14,"系统设置",()=>Run("windows"),
+                PortCard(3,"系统设置",()=>Run("windows"),
                     "M0 4L15 2V16H0Z M17 1.8L34 0V16H17Z M0 18H15V32L0 30Z M17 18H34V34L17 32.2Z");
                 PortAccount();
             }
@@ -82,64 +85,47 @@ namespace Relay {
                 Angle(b,-9);
             }
 
-            // Four fine conductors per key meet the dial at a common radius.
-            void PortCable(double x,double y){
-                double endY=HubY+(y-HubY)*.81;
-                double endX=HubX-Math.Sqrt(274*274-(endY-HubY)*(endY-HubY));
-                double start=x+54;
+            void ProjectPort(){
+                var track=projection.Column(0);
+                var rear=projection.Column(0,true);
+                var lights=projection.Circle(LightRadius,LightZ);
                 var wire=new StreamGeometry();
                 using(var g=wire.Open()){
-                    for(int strand=0;strand<4;strand++){
-                        double d=2.25*(strand-1.5);
-                        g.BeginFigure(new Point(start,y+d),false,false);
-                        g.BezierTo(new Point(start+36,y+d),new Point(endX-27,endY+d),new Point(endX,endY+d),true,false);
+                    for(int i=0;i<portCards.Length;i++){
+                        double top=PortY(i),y=top+PortHeight*.5;
+                        portCards[i].Place(track,rear,top,0);
+                        double endY=HubY+(y-HubY)*.84;
+                        for(int strand=0;strand<4;strand++){
+                            double d=2.25*(strand-1.5);
+                            double start=track.R(y+d)+2,end=lights.X(endY+d,false);
+                            double bend=(end-start)*.42;
+                            g.BeginFigure(new Point(start,y+d),false,false);
+                            g.BezierTo(new Point(start+bend,y+d),new Point(end-bend,endY+d),new Point(end,endY+d),true,false);
+                        }
                     }
                 }
-                wire.Freeze();
-                Add(PortLayer,new Path{Data=wire,Stroke=B("#9CCED3CF"),StrokeThickness=1.1,IsHitTestVisible=false});
+                wire.Freeze();conductors.Data=wire;
             }
 
-            void PortCard(int index,double x,double y,double tilt,string label,Action run,string mark){
-                const double width=136,height=82;
-                PortCable(x,y);
-                var body=new Grid{Width=width,Height=height,Background=Ghost};
-                var rear=Add(body,new Border{
-                    Background=B("#72232B2C"),CornerRadius=new CornerRadius(6),
-                    BorderThickness=new Thickness(1),BorderBrush=B("#91D0D5D4"),
-                    RenderTransform=new TranslateTransform(9,(HubY-y)*.038)
-                });
-                rear.IsHitTestVisible=false;
-                var face=Add(body,new Grid());
-                var edge=Add(face,new Border{BorderBrush=B("#BDFFFFFF"),BorderThickness=new Thickness(1.1),CornerRadius=new CornerRadius(6)});
-                var ceramic=Ramp("#F2F2EE","#CBCBC7",85);
-                var plate=Add(face,new Border{Background=ceramic,Margin=new Thickness(3.2),CornerRadius=new CornerRadius(4)});
+            void PortCard(int index,string label,Action run,string mark){
+                Brush ink=null;
                 if(index<2){
                     var relief=Contours.TaskbarTexture.Clone();
                     relief.Viewbox=new Rect(index==0?25:805,3,256,154);
-                    relief.Viewport=new Rect(0,0,width-6,height-6);
-                    relief.Freeze();
-                    Add(face,new Border{Background=relief,Opacity=.22,Margin=new Thickness(3.2),CornerRadius=new CornerRadius(4)});
+                    relief.Viewport=new Rect(0,0,PortWidth-6,PortHeight-6);
+                    relief.Freeze();ink=relief;
                 }
-                var emblem=Add(face,new Grid());
-                Angle(emblem,-tilt*.78);
+                var emblem=new Grid{Width=46,Height=46};
                 if(index==2){
-                    At(emblem,new Path{
+                    Add(emblem,new Path{
                         Data=Geometry.Parse("M0 21A21 21 0 0 1 30 2L28 7A16 16 0 0 0 5 21Z M42 21A21 21 0 0 1 12 40L14 35A16 16 0 0 0 37 21Z"),
-                        Fill=Yellow,Stretch=Stretch.Fill
-                    },47,8,42,41);
+                        Fill=Yellow,Stretch=Stretch.Fill,Width=42,Height=41
+                    });
                 }
-                int size=index==2?45:35;
-                At(emblem,Symbol(mark,size,Ink),(width-size)/2,28-size/2d,size,size);
-                var caption=At(emblem,Center(T(label,16,Ink,true)),9,49,118,24);
-                TextOptions.SetTextFormattingMode(caption,TextFormattingMode.Ideal);
-                var neutral=edge.BorderBrush;
-                var button=PortAction(label,run,body,face,hot=>{
-                    plate.Background=hot?White:ceramic;
-                    edge.BorderBrush=hot?Yellow:neutral;
-                });
-                At(PortLayer,button,x-width/2,y-height/2,width,height);
-                button.RenderTransformOrigin=new Point(.5,.5);
-                button.RenderTransform=new SkewTransform(tilt,-1.9);
+                Add(emblem,Symbol(mark,index==2?45:35,Ink));
+                var card=portCards[index]=new ArcCard(this,false,label,label,run,emblem,
+                    Ramp("#F2F2EE","#CBCBC7",85),B("#BDFFFFFF"),ink);
+                At(PortLayer,card.key,0,PortY(index),PortWidth,PortHeight);
             }
 
             void PortAccount(){
