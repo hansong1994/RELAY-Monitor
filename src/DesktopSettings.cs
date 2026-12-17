@@ -107,7 +107,7 @@ namespace Relay
             Add(meter,state);Add(meter,Row(power,Pad(Btn("编辑显示指标  →",()=>OpenMetrics(12),White,Ink,32,10),8)),1);
             Add(demo,Pad(meter,16,0,16));
             Add(demo,Pad(Line(),16,0,16));
-            var hint=T("分别拖动 MINI、天气卡片顶边或便笺标题，位置自动保存。"+
+            var hint=T("拖动 MINI、天气卡片顶边或便笺标题。按分辨率、缩放和屏幕排列分别记忆位置，切屏时自动避让。"+
                 (p.MiniCompact?"「选择指标 → 任务栏同款」每行最多四列，超出自动换行。":
                 "双击 MINI 打开总览，滚轮可翻页。"),13,Muted);
             hint.TextWrapping=TextWrapping.Wrap;hint.LineHeight=22;
@@ -179,10 +179,11 @@ namespace Relay
                 AutomationProperties.SetName(button,"重置"+title+"位置");
                 Add(positions,button,column);
             };
-            reset(0," MINI ","显示 MINI 并恢复到屏幕右上角",()=>{ShowMini(true);mini.ResetPosition();});
-            reset(2,"天气卡片","恢复时间、日期和天气卡片的默认位置",()=>ResetTile(Mini.TileKind.Weather));
-            reset(4,"便笺","恢复便笺的默认位置",()=>ResetTile(Mini.TileKind.Notes));
+            reset(0," MINI ","显示 MINI 并恢复到主屏右上角",()=>{ShowMini(true);ResetDesktopPosition(0);});
+            reset(2,"天气卡片","恢复时间、日期和天气卡片的默认位置",()=>ResetDesktopPosition((int)Mini.TileKind.Weather));
+            reset(4,"便笺","恢复便笺的默认位置",()=>ResetDesktopPosition((int)Mini.TileKind.Notes));
             Add(tools,Pad(positions,0,6,0,3));
+            Add(tools,Pad(T("仅重置当前屏幕组合的位置。",12,Muted),0,4,0,0));
             Add(columns,SectionPanel("widget",tools,15),2);
             return wrap;
         }

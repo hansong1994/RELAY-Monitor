@@ -149,7 +149,7 @@ namespace Relay
             string effects="透明度 毛玻璃 液态玻璃 模糊 磨砂 等高线";
             var miniSettings=new[]{
                 new SettingEntry("显示指标",p.MiniItems.Count+" 项","\uE9E9",metrics,()=>OpenMetrics(12)),
-                new SettingEntry("外观与位置",p.MiniCompact?"横向数据条":"纵向曲线","\uE790",effects+" 重置位置 重置mini位置 重置天气卡片位置 重置便笺位置 重置便签位置 独立拖动 单独移动 时钟 日期 背景开关 开关 显示 隐藏 窗口布局 横向数据条 纵向曲线 双行 任务栏同款 置顶",()=>GoToSection(12,"widget")),
+                new SettingEntry("外观与位置",p.MiniCompact?"横向数据条":"纵向曲线","\uE790",effects+" 分辨率 缩放 多屏 副屏 记忆位置 自动避让 重置位置 重置mini位置 重置天气卡片位置 重置便笺位置 重置便签位置 独立拖动 单独移动 时钟 日期 背景开关 开关 显示 隐藏 窗口布局 横向数据条 纵向曲线 双行 任务栏同款 置顶",()=>GoToSection(12,"widget")),
                 new SettingEntry("背景插画","图库 · 构图","\uE91B","图片 调整 裁剪 缩放 本地 版本",OpenGallery)
             };
             var barSettings=new[]{

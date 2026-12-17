@@ -219,6 +219,9 @@ namespace Relay
         // The two cards are placed in virtual desktop pixels, including
         // negative origins on monitors left of or above the primary screen.
         public double? WeatherX,WeatherY,NoteX,NoteY;
+        // Keyed by the sorted monitor bounds and DPI. Each value contains
+        // three nullable (x,y) pairs in virtual desktop pixels.
+        public Dictionary<string,int?[]> DesktopLayouts=new Dictionary<string,int?[]>();
         public int Revision=6;
         public bool PeripheralEnabled=true,PeripheralMini=true,PeripheralBar=true;
         public int PeripheralSeconds=5;
@@ -252,7 +255,20 @@ namespace Relay
             if(fields.TryGetValue("NoteIndex",out index))
                 int.TryParse(Convert.ToString(index,CultureInfo.InvariantCulture),out selected);
             fields.Remove("NoteIndex");
+            object layouts;
+            fields.TryGetValue("DesktopLayouts",out layouts);
+            fields.Remove("DesktopLayouts");
             var p=serializer.ConvertToType<Prefs>(fields);
+            // Isolate invalid entries from the rest of the user's profile.
+            var saved=layouts as IDictionary<string,object>;
+            if(saved!=null)foreach(var item in saved){
+                var coords=item.Value as object[];
+                if(coords==null||coords.Length!=6||coords.Any(v=>v!=null&&!(v is int)))continue;
+                var points=coords.Select(v=>(int?)v).ToArray();
+                if(points[0].HasValue!=points[1].HasValue||points[2].HasValue!=points[3].HasValue||
+                    points[4].HasValue!=points[5].HasValue)continue;
+                p.DesktopLayouts[item.Key]=points;
+            }
             for(int i=0;i<p.Notes.Count;i++)if(p.Notes[i]==null)p.Notes[i]="";
             p.NoteIndex=Clamp(selected,0,Math.Max(0,p.Notes.Count-1));
             return p;

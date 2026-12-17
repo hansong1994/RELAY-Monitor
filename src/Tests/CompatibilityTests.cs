@@ -396,12 +396,16 @@ namespace Relay
                 p.WidgetX = 280; p.WidgetY = 60;
                 p.WeatherX = -495; p.WeatherY = 50;
                 p.NoteX = 524; p.NoteY = -164;
+                var desktop = DesktopLayout.Current();
+                CompatibilityTests.Require(desktop != null, "detect current desktop for position reset");
+                p.DesktopLayouts[desktop.Key] = new int?[] { 60, 90, 530, 100, 540, 350 };
                 ClickCheckButton("重置天气卡片位置");
-                CompatibilityTests.Require(p.WeatherX == null && p.WeatherY == null && p.NoteX == 524 && p.NoteY == -164 &&
-                    p.WidgetX == 280 && p.WidgetY == 60 && mini == null, "reset only weather");
+                CompatibilityTests.Require(desktop.Read(p).SequenceEqual(new int?[] { 60, 90, null, null, 540, 350 }) &&
+                    mini == null, "reset only weather on the active desktop without showing MINI");
                 ClickCheckButton("重置便笺位置");
-                CompatibilityTests.Require(p.NoteX == null && p.NoteY == null && p.WidgetX == 280 &&
-                    p.WidgetY == 60 && mini == null, "reset notes without moving MINI");
+                CompatibilityTests.Require(desktop.Read(p).SequenceEqual(new int?[] { 60, 90, null, null, null, null }) &&
+                    p.WeatherX == -495 && p.WeatherY == 50 && p.NoteX == 524 && p.NoteY == -164 &&
+                    p.WidgetX == 280 && p.WidgetY == 60 && mini == null, "reset notes without changing legacy anchors");
                 capture("long-city", "四号谷地联合工业园区北部气象观测站", "晴间多云 -12°C");
                 capture("rain", "武陵", "雷雨 18°C");
                 capture("no-weather", "", "");
@@ -696,12 +700,114 @@ namespace Relay
                     "unplaced cards beside compact MINI " + scale);
                 var existing = Mini.FitTile(left, unplaced.TopLeft, 216, scale);
                 var desired = Mini.FitTile(left, unplaced.TopLeft, 142, scale);
-                var adjusted = Mini.AvoidOverlap(left, desired, existing, monitor, scale);
-                Require(left.Contains(adjusted) && !adjusted.IntersectsWith(existing) && !adjusted.IntersectsWith(monitor)
-                    && adjusted.Size == desired.Size, "enable weather after note " + scale);
-                Require(Mini.AvoidOverlap(left, adjusted, existing, monitor, scale) == adjusted,
+                var adjusted = DesktopPacking.Arrange(left, new[] { monitor, desired, existing }, 1, scale);
+                CheckPlacement(adjusted, left);
+                Require(adjusted[0] == monitor && adjusted[2] == existing && adjusted[1].Size == desired.Size,
+                    "enable weather after note " + scale);
+                Require(DesktopPacking.Arrange(left, adjusted, 1, scale).SequenceEqual(adjusted),
                     "preserve unobstructed reset target " + scale);
             }
+        }
+
+        static void CheckPlacement(Rect[] windows, params Rect[] work)
+        {
+            Require(windows.Length == 3, "all three desktop slots");
+            for (int i = 0; i < windows.Length; i++)
+            {
+                var r = windows[i];
+                Require(r.Width >= 1 && r.Height >= 1 && work.Any(a => a.Contains(r)),
+                    "desktop window " + i + " must be visible on one screen: " + r);
+                for (int j = 0; j < i; j++)
+                {
+                    var intersection = Rect.Intersect(r, windows[j]);
+                    Require(intersection.IsEmpty || intersection.Width == 0 || intersection.Height == 0,
+                        "desktop windows overlap: " + r + " and " + windows[j]);
+                }
+            }
+        }
+
+        // Simulate showing a desktop or dropping one window without changing
+        // the host's resolution or creating any visible HWNDs.
+        static Rect[] PlaceDesktop(DesktopLayout layout, Prefs p, int height, int moved = -1, Rect? drop = null)
+        {
+            var anchors = layout.Read(p);
+            if (drop.HasValue) layout.Drop(anchors, moved, drop.Value);
+            var windows = layout.Arrange(p, anchors, height, moved);
+            layout.Remember(p, anchors, windows, moved);
+            return windows;
+        }
+
+        static void CheckDesktopLayouts()
+        {
+            var main = new DesktopLayout.Display(new Rect(0, 0, 1920, 1080), new Rect(0, 0, 1920, 1032), 96);
+            var left = new DesktopLayout.Display(new Rect(-2560, -360, 2560, 1440), new Rect(-2560, -360, 2560, 1380), 120);
+            var hd = new DesktopLayout(main);
+            var uhd = new DesktopLayout(new DesktopLayout.Display(new Rect(0, 0, 3840, 2160), new Rect(0, 0, 3840, 2088), 144));
+            var dual = new DesktopLayout(main, left);
+            var reordered = new DesktopLayout(left, main);
+            var taskbar = new DesktopLayout(new DesktopLayout.Display(main.Bounds, new Rect(150, 0, 1770, 1080), 96));
+            Require(hd.Key == taskbar.Key && dual.Key == reordered.Key && dual.Key != hd.Key &&
+                hd.Key != new DesktopLayout(new DesktopLayout.Display(main.Bounds, main.Work, 120)).Key &&
+                dual.Key != new DesktopLayout(main, new DesktopLayout.Display(new Rect(1920, 0, 2560, 1440),
+                    new Rect(1920, 0, 2560, 1380), 120)).Key, "stable keys distinguish scale and monitor arrangement");
+
+            // The first run after upgrading can be on a smaller remote desktop.
+            // The original 4K anchors must still be usable after reconnecting.
+            var p = new Prefs { WidgetX = 2160, WidgetY = 8, WeatherX = 2829, WeatherY = 12, NoteX = 2829, NoteY = 240 };
+            CheckPlacement(PlaceDesktop(hd, p, 396), main.Work);
+            var clamped = hd.Arrange(p, new int?[] { 1890, 8, 1896, 12, 1896, 240 }, 396, -1);
+            CheckPlacement(clamped, main.Work);
+            Require(clamped[0] == new Rect(1602, 8, 318, 396) && clamped[1].Width == 264 && clamped[2].Width == 264,
+                "clamping three windows to the same edge must not shrink them if space is available");
+            var single = PlaceDesktop(hd, p, 396, 0, new Rect(110, 40, 318, 396));
+            Require(single[0].TopLeft == new Point(110, 40), "manual move on 1080p");
+            var large = PlaceDesktop(uhd, p, 396);
+            Require(large[0] == new Rect(3240, 12, 477, 594) && large[1].TopLeft == new Point(2829, 12) &&
+                large[2].TopLeft == new Point(2829, 240), "scale legacy MINI DIPs exactly once, keep physical card pixels");
+            Require(PlaceDesktop(taskbar, p, 396)[0].Left == 150 && PlaceDesktop(hd, p, 396).SequenceEqual(single),
+                "a temporary taskbar change clamps windows without replacing preferred anchors");
+
+            PlaceDesktop(dual, p, 396, 0, new Rect(-1640, -226, 318, 396));
+            var both = PlaceDesktop(dual, p, 396, 1, new Rect(-20, 70, 330, 178));
+            CheckPlacement(both, main.Work, left.Work);
+            Require(both[0].TopLeft == new Point(-1640, -226) && both[0].Height == 495 &&
+                both[1] == new Rect(0, 70, 264, 142) && left.Work.Contains(both[2]) && both[2].Width == 330,
+                "negative coordinates, mixed DPI and dropping across the monitor seam");
+            var copy = dual.Read(p);
+            copy[0] = 0;
+            Require(dual.Read(p)[0] == -1640 && p.Save(), "reads are independent and layouts persist");
+            p = Prefs.Load();
+            Require(PlaceDesktop(hd, p, 396).SequenceEqual(single) && PlaceDesktop(reordered, p, 396).SequenceEqual(both) &&
+                PlaceDesktop(uhd, p, 396).SequenceEqual(large), "unplug, reconnect and restore positions after restart");
+            dual.Reset(p, 1);
+            var reset = dual.Read(p);
+            Require(reset[2] == null && reset[3] == null && reset[0] == -1640 && reset[4] == both[2].Left,
+                "reset a single card");
+            uhd.Reset(p, -1);
+            Require(p.Save(), "save per-desktop resets");
+            p = Prefs.Load();
+            Require(uhd.Read(p).All(v => !v.HasValue) && dual.Read(p).SequenceEqual(reset) &&
+                PlaceDesktop(hd, p, 396).SequenceEqual(single) && p.WidgetX == 2160 && p.WeatherX == 2829,
+                "reset all on one desktop without importing legacy anchors again or clearing another desktop");
+
+            p.DesktopLayouts[hd.Key] = new int?[] { 130, 50, 130, 260, 130, 520 };
+            var compact = PlaceDesktop(hd, p, 138);
+            p.MiniNote = false;
+            Require(PlaceDesktop(hd, p, 138)[2].IsEmpty, "hidden note reserves no space");
+            p.MiniNote = true;
+            CheckPlacement(PlaceDesktop(hd, p, 396), main.Work);
+            Require(PlaceDesktop(hd, p, 138).SequenceEqual(compact), "show note and restore anchors after MINI shrinks");
+            var tiny = new Rect(0, 0, 280, 160);
+            CheckPlacement(PlaceDesktop(new DesktopLayout(new DesktopLayout.Display(tiny, tiny, 144)), p, 396), tiny);
+
+            var fixture = new { Notes = new[] { "保留" }, MiniCompact = true, DesktopLayouts = new Dictionary<string, object> {
+                { hd.Key, hd.Read(p) }, { dual.Key, new object[] { "invalid", 5, 2, 4, 10, 0 } }
+            } };
+            File.WriteAllText(Prefs.FilePath, new System.Web.Script.Serialization.JavaScriptSerializer().Serialize(fixture));
+            p = Prefs.Load();
+            Require(p.CurrentNote == "保留" && p.MiniCompact && PlaceDesktop(hd, p, 138).SequenceEqual(compact),
+                "a damaged entry must not discard notes, preferences or another layout");
+            Console.WriteLine("PASS   desktop layouts, mixed DPI, hot-plug, collision handling, reset and migration");
         }
 
         static void CheckNotes()
@@ -806,6 +912,7 @@ namespace Relay
                     Prefs.Folder = Path.Combine(Environment.CurrentDirectory, "profile-" + build);
                     Directory.CreateDirectory(Prefs.Folder);
                     CheckTilePositions();
+                    CheckDesktopLayouts();
                     CheckNotes();
                     var old=new Prefs{Revision=5,IslandItems=new List<string>{"ram","cpu"}};
                     Require(old.Save(),"legacy profile created");

@@ -11,7 +11,6 @@ using System.Windows.Interop;
 using System.Windows.Media;
 using System.Windows.Shell;
 using System.Windows.Threading;
-using Screen = System.Windows.Forms.Screen;
 
 namespace Relay
 {
@@ -26,6 +25,7 @@ namespace Relay
         private readonly DesktopLayer desktop;
         private readonly LiquidLens lens=new LiquidLens();
         private readonly DockPanel root=new DockPanel();
+        private readonly Grid frame=new Grid { Width=ArtWidth, Background=Brushes.Transparent, ClipToBounds=true };
         private readonly Border scene=new Border{IsHitTestVisible=false,Visibility=Visibility.Collapsed};
         private readonly ImageBrush liveTexture=new ImageBrush{Stretch=Stretch.Fill,TileMode=TileMode.FlipXY};
         private readonly System.Windows.Media.Effects.BlurEffect soft=new System.Windows.Media.Effects.BlurEffect{RenderingBias=System.Windows.Media.Effects.RenderingBias.Performance};
@@ -99,10 +99,9 @@ namespace Relay
             var area = SystemParameters.WorkArea;
             WindowStartupLocation = WindowStartupLocation.Manual;
             Width = Math.Min(ArtWidth, area.Width);
-            Left = prefs.WidgetX??Math.Max(area.Left, area.Right - Width - 26);
-            Top = prefs.WidgetY??(area.Top + 32);
-            var frame=new Grid {Background=Brushes.Transparent,ClipToBounds=true};
-            Content=frame;
+            Left = Math.Max(area.Left, area.Right - Width - 26);
+            Top = area.Top + 32;
+            Content=new Viewbox { Child=frame, Stretch=Stretch.Fill };
             scene.Background=liveTexture;scene.Effect=soft;
             frame.Children.Add(scene);
             frame.Children.Add(new Border{Background=paper,IsHitTestVisible=false});
@@ -133,6 +132,7 @@ namespace Relay
             }
             timer.Interval = TimeSpan.FromSeconds(6);
             timer.Tick += delegate { if (!IsMouseOver && !moving) Step(1); };
+            settle.Tick += delegate { settle.Stop(); FitLater(); };
             hook = WindowMessage;
             SourceInitialized += delegate
             {
@@ -143,7 +143,7 @@ namespace Relay
             Loaded += delegate { Paint(); FitLater(); SyncExtras(); Dispatcher.BeginInvoke(DispatcherPriority.Loaded,new Action(RefreshLive)); };
             IsVisibleChanged += delegate { RunTimer(); if (IsVisible) {if(IsLoaded)Paint();FitLater();} RefreshLive(); SyncExtras(); };
             StateChanged += delegate { SyncExtras(); };
-            Closed += delegate { closed = true; timer.Stop(); RefreshLive(); SyncExtras(); };
+            Closed += delegate { closed = true; timer.Stop(); settle.Stop(); RefreshLive(); SyncExtras(); };
             root.MouseLeftButtonDown += (s,e)=>MoveMini(e,showMain);
             MouseWheel += delegate(object sender, MouseWheelEventArgs e)
             {
@@ -159,16 +159,7 @@ namespace Relay
             e.Handled = true;
             if (e.ClickCount > 1 && doubleClick != null) { doubleClick(); return; }
             if (e.LeftButton != MouseButtonState.Pressed || moving || closed) return;
-            moving = true;
-            try { DragMove(); }
-            finally {
-                moving = false; settings.WidgetX=Left;settings.WidgetY=Top;changed();FitLater();
-            }
-        }
-
-        internal void ResetPosition(){
-            var area=SystemParameters.WorkArea;
-            Left=area.Right-Width-26;Top=area.Top+32;settings.WidgetX=null;settings.WidgetY=null;changed();FitLater();
+            DragWindow(this, 0);
         }
 
         internal void SetPin(bool pinned){
@@ -505,7 +496,7 @@ namespace Relay
             transparency=amount;frost=blur;contours.Opacity=lens.SurveyActive?0:map/100d;
             hero.Visibility=art?Visibility.Visible:Visibility.Collapsed;
             controls.Visibility=art?Visibility.Collapsed:Visibility.Visible;
-            if(Math.Abs(Height-TableHeight)>.1 || Compact!=(band.Visibility==Visibility.Visible))LayoutRows();
+            if(frame.Height!=TableHeight || Compact!=(band.Visibility==Visibility.Visible))LayoutRows();
             else if(Compact)RenderPage();
             if(update&&new WindowInteropHelper(this).Handle!=IntPtr.Zero)Paint();
             RefreshLive();
@@ -585,7 +576,7 @@ namespace Relay
             pager.Visibility = pages > 1 ? Visibility.Visible : Visibility.Collapsed;
             empty.Visibility = count == 0 ? Visibility.Visible : Visibility.Collapsed;
             table.Visibility = count == 0 ? Visibility.Collapsed : Visibility.Visible;
-            Height = TableHeight;
+            NaturalHeight();
             RunTimer();
             RenderPage();
             FitLater();
@@ -613,9 +604,9 @@ namespace Relay
                 band.Refresh(readings,settings);
                 // A wider live reading may require a new line even when the
                 // number of metrics and devices stays the same.
-                if (Height != TableHeight)
+                if (frame.Height != TableHeight)
                 {
-                    Height = TableHeight;
+                    NaturalHeight();
                     FitLater();
                 }
                 return;
@@ -642,34 +633,8 @@ namespace Relay
                 handled = true;
                 Dispatcher.BeginInvoke(new Action(delegate { if (!closed) hideMini(); }));
             }
-            else if (msg == 0x007e || msg == 0x02e0 || msg == 0x001a) FitLater();
+            else DisplayMessage(msg);
             return IntPtr.Zero;
-        }
-
-        private void FitLater()
-        {
-            if (queued || moving || closed || !IsVisible) return;
-            queued = true;
-            Dispatcher.BeginInvoke(DispatcherPriority.Loaded, new Action(delegate
-            {
-                queued = false;
-                if (moving || closed || !IsVisible) return;
-                var source = PresentationSource.FromVisual(this) as HwndSource;
-                if (source == null || source.CompositionTarget == null) return;
-                var area = Screen.FromHandle(source.Handle).WorkingArea;
-                double scale = source.CompositionTarget.TransformToDevice.M11;
-                // Grow to fit all rows. Only scroll continuously when the
-                // entire work area on this monitor is shorter than the card.
-                workHeight = (int)Math.Floor(area.Height / scale);
-                if (Compact && Height != TableHeight) { Height = TableHeight; FitLater(); return; }
-                int limit = Math.Max(1, Math.Min(rows.Length, (int)((area.Height / scale - HeaderSize - 36) / RowSize)));
-                if (limit != capacity) { capacity = limit; LayoutRows(); return; }
-                Bounds r;
-                if (!GetWindowRect(source.Handle, out r)) return;
-                int x = Math.Max(area.Left, Math.Min(area.Right - r.Right + r.Left, r.Left));
-                int y = Math.Max(area.Top, Math.Min(area.Bottom - r.Bottom + r.Top, r.Top));
-                if (x != r.Left || y != r.Top) SetWindowPos(source.Handle, IntPtr.Zero, x, y, 0, 0, 0x0015);
-            }));
         }
 
         [StructLayout(LayoutKind.Sequential)]

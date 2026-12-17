@@ -275,10 +275,7 @@ namespace Relay
             menu.Items.Add("天气设置",null,delegate{Reveal();OpenWeatherSettings(5);});
             menu.Items.Add("重置桌面工具位置",null,delegate{
                 ShowMini(true);
-                mini.ResetPosition();
-                p.WeatherX=p.WeatherY=p.NoteX=p.NoteY=null;
-                mini.SyncExtras();
-                Changed();
+                ResetDesktopPosition(-1);
             });
             menu.Items.Add(new Forms.ToolStripSeparator());
             var show=menu.Items.Add("任务栏数据条",null,delegate{SetStrip(!p.BarOn);});
@@ -319,10 +316,11 @@ namespace Relay
             p.MiniOn=on;Changed();
             if(page==12||page==5||page==3&&metricOwner==12)Navigate(page,true);
         }
-        void ResetTile(Mini.TileKind kind){
-            if(kind==Mini.TileKind.Weather)p.WeatherX=p.WeatherY=null;
-            else if(kind==Mini.TileKind.Notes)p.NoteX=p.NoteY=null;
-            if(mini!=null)mini.SyncExtras();
+        void ResetDesktopPosition(int index){
+            var desktop=DesktopLayout.Current();
+            if(desktop==null)return;
+            desktop.Reset(p,index);
+            if(mini!=null)mini.ApplyPositions(index);
             Changed();
         }
         void UpdateMini(){
