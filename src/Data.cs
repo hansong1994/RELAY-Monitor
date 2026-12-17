@@ -178,6 +178,7 @@ namespace Relay
         public bool LauncherOn=true, NativeLauncher=true;
         public int LauncherPosition=0, LauncherInset=0, TerminalScale=86, TerminalTransparency=0, TerminalBlur=70, TerminalPieces=7;
         public bool TerminalPortrait=true, TerminalFrequent=true;
+        public bool TerminalOrbit=true, TerminalMotion=true;
         public Dictionary<string,int> TerminalRuns=new Dictionary<string,int>();
         public List<string> MenuPins=DefaultPins();
         public static List<string> DefaultPins(){return new List<string>("desktop downloads docs pictures trash calc notepad tasks audio network".Split(' '));}

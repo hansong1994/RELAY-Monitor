@@ -44,9 +44,9 @@ namespace Relay {
                     Add(layer,frame);
                 }else{
                     bool account=anchor==accountKey;
-                    int bottom=account?485:499, marker=account?116:49;
+                    int bottom=orbit?466:account?485:499, marker=orbit?(account?138:67):account?116:49;
                     int height=51+55*count;
-                    At(layer,frame,account?82:26,bottom-height,232,height);
+                    At(layer,frame,orbit?(account?106:42):account?82:26,bottom-height,232,height);
                     At(layer,Box(Yellow),marker-16,bottom-1,32,3);
                     At(layer,Symbol("M0 0 L14 0 L7 7Z",13,Yellow),marker-7,bottom+1,14,7);
                 }

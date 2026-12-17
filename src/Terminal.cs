@@ -188,9 +188,8 @@ namespace Relay {
             readonly TextBox search=new TextBox();
             readonly Border terrain=new Border();
             readonly DispatcherTimer timer=new DispatcherTimer{Interval=TimeSpan.FromSeconds(1)};
-            readonly TextBlock cpu=T("",17,White,true,Din),gpuText=T("",17,White,true,Din),ram=T("",17,White,true,Din);
-            readonly TextBlock clock=T("",23,White,true,Din),date=T("",11,Grey,false,Mono),up=T("",12,Paper);
-            readonly Border portrait=Box(Ghost,null,50,50);
+            TextBlock cpu,gpuText,ram,clock,date,up;
+            Border portrait;
             readonly Grid pieces=new Grid();
             internal static Rect Fit(Rect area,int size){
                 double fit=Math.Min(area.Width/W,area.Height/D)*Math.Max(50,Math.Min(size,98))/100;
@@ -212,7 +211,9 @@ namespace Relay {
                     portrait.Child=outline;
                 }
             }
-            bool dismissed, built;
+            bool dismissed, built, orbit;
+            bool Motion { get { return orbit && host.p.TerminalMotion && !host.test &&
+                SystemParameters.ClientAreaAnimation && !SystemParameters.HighContrast; } }
             readonly bool native;
             internal Terminal(Main main,bool nativeMode){
                 host=main;native=nativeMode;
@@ -239,10 +240,12 @@ namespace Relay {
                     ApplyMenuGlass();FocusSearch();
                 };
                 PreviewKeyDown+=Keys;
+                canvas.MouseMove+=AimCamera;
+                canvas.MouseLeave+=delegate{if(orbit)AimAt(new Vector());};
                 StateChanged+=delegate{
                     if(!native||dismissed||host.closing)return;
                     if(WindowState==WindowState.Minimized){
-                        timer.Stop();HideFlyout(false);
+                        timer.Stop();HideFlyout(false);StopScene();
                         WidgetBlur.Apply(this,0);
                         host.ReleaseMenu(this);
                         if(built){
@@ -269,7 +272,7 @@ namespace Relay {
                     }
                 };
                 Closed+=delegate{
-                    dismissed=true;timer.Stop();HideFlyout(false);host.ReleaseMenu(this);
+                    dismissed=true;timer.Stop();HideFlyout(false);StopScene();host.ReleaseMenu(this);
                     if(host.nativeTerminal==this)host.nativeTerminal=null;
                 };
             }
@@ -296,7 +299,8 @@ namespace Relay {
                 scenery.Opacity=BackdropOpacity(host.p);
                 artFrost.Radius=host.p.TerminalBlur*.6;
                 menuBackdrop.Effect=host.p.TerminalBlur==0?null:artFrost;
-                UpdateContrast(identity);UpdateContrast(canvas);UpdateContrast(home);
+                if(!orbit)UpdateContrast(identity);
+                UpdateContrast(canvas);UpdateContrast(home);
                 if(drawer.Visibility==Visibility.Visible)UpdateContrast(drawer);
             }
             void Resume(){
@@ -304,13 +308,19 @@ namespace Relay {
                 host.terminal=this;
                 host.WarmAtlas();host.LoadCatalog();host.LoadAccount();
                 ResizeToWorkArea();
-                if(!built){Build();built=true;}
+                if(!built||orbit!=host.p.TerminalOrbit){
+                    if(built)ClearScene();
+                    orbit=host.p.TerminalOrbit;
+                    Build();built=true;
+                }
                 else{menuBackdrop.Background=host.artwork.Cover(false,true);SetMap();}
                 // Both the persistent taskbar window and new floating popups
                 // read the latest setting without replacing their native handle.
                 UpdateMaterials();
-                Populate();SetAccount();Refresh();timer.Start();
-                if(SystemParameters.ClientAreaAnimation){
+                Populate();SetAccount();Refresh();
+                if(!host.test)timer.Start();
+                if(orbit)StartScene();
+                else if(!host.test&&SystemParameters.ClientAreaAnimation){
                     var shift=new TranslateTransform();
                     canvas.RenderTransform=shift;
                     shift.BeginAnimation(TranslateTransform.YProperty,new DoubleAnimation(12,0,TimeSpan.FromMilliseconds(155)){EasingFunction=new QuadraticEase()});
@@ -328,7 +338,7 @@ namespace Relay {
                 clock.Text=now.ToString("HH:mm");date.Text=now.ToString("yyyy.MM.dd");
                 cpu.Text=host.Val("cpu",true);gpuText.Text=host.Val("gpu",true);ram.Text=host.Val("ram",true);
                 up.Text=host.paused?"监测已暂停":"运行时间   "+host.Val("uptime",true);
-
+                if(orbit){UpdateOrbit();if(home.Visibility==Visibility.Visible)TickRail();}
             }
             void Go(Action action){
                 Dismiss();

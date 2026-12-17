@@ -225,6 +225,7 @@ namespace Relay
                 }
             }
             index.Add(new SettingEntry("任务栏   /   同步到副屏","多显示器共用性能数据、等高线和玻璃设置","\uE7F4","双屏 多屏 副屏 副显示器 第二屏 扩展屏 主屏 多显示器 任务栏 同步",()=>GoToSection(4,"screens")));
+            index.Add(new SettingEntry("开始菜单   /   终端样式","环形终端、经典终端和菜单动效","\uE7F4","个人终端 主菜单 样式切换 菜单样式 旧版 新版 布局 圆盘 动画 开合 视差 鼠标跟随",()=>GoToSection(16,"style")));
             index.Add(new SettingEntry("图标与底色","应用图标、图标底色、主界面底色与 Logo 配色","\uE771","桌面工具 自定义图标 应用程序图标 托盘 快捷方式 本地图片 ico 颜色 背景色 主题 色相 HSB 透明背景 标志 饱和度 亮度 Logo颜色",OpenBranding));
             index.Add(new SettingEntry("灵动岛   /   网易云音乐","同步歌词、翻译与进度校准","\uE8D6","网易云音乐 同步歌词 播放 音乐 进度 原文 译文 歌词翻译 LRC",()=>Navigate(18)));
             index.Add(new SettingEntry("外设电量","按设备选择桌面小窗、任务栏与灵动岛的电量显示","\uE83F","蓝牙 耳机 鼠标 键盘 数位板 充电 ROG Wacom 电池 电量 桌面工具 任务栏 灵动岛",()=>OpenPeripherals(5)));

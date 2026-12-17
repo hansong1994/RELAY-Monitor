@@ -85,7 +85,11 @@ namespace Relay {
             void Pin(int index,string id){
                 int former=host.p.MenuPins.IndexOf(id);
                 if(former>=0&&id.Length>0)host.p.MenuPins[former]=host.p.MenuPins[index];
-                host.p.MenuPins[index]=id;host.Changed();
+                host.p.MenuPins[index]=id;host.Changed();DrawPieces();
+            }
+            void ResetPins(){
+                host.p.MenuPins=Prefs.DefaultPins();
+                host.Changed();DrawPieces();Back();
             }
             void Back(){
                 browse=editing=false;assign=null;slot=-1;cursorIndex=0;
@@ -109,6 +113,7 @@ namespace Relay {
             }
             internal void EditPins(){editing=true;Display();FocusSearch();}
             void Pinned(){
+                if(orbit){BuildRail();return;}
                 pins.Children.Clear();
                 var head=GridOf("32 * 29");head.Width=211;head.Height=48;
                 bool picking=assign!=null;
@@ -153,16 +158,21 @@ namespace Relay {
                 if(picking||editing){
                     var callout=picking?"将「"+assign.Name+"」固定到右侧所选位置":"点选右侧入口更换，或点 × 移除";
                     At(pins,Box(Yellow,Pad(Center(T(callout,14,Ink,true)),12,0,12)),331,279,378,36);
-                    if(editing)At(pins,Keycap("恢复默认入口",T("恢复默认入口",13,White,true),delegate{
-                        host.p.MenuPins=Prefs.DefaultPins();host.Changed();Back();
-                    },126,35,Shade),636,535,126,35);
+                    if(editing)At(pins,Keycap("恢复默认入口",T("恢复默认入口",13,White,true),ResetPins,126,35,Shade),636,535,126,35);
                 }
             }
             void Display(){
                 bool listing=browse||search.Text.Trim().Length>0;
+                if(orbit)OrbitListing(listing);
                 mapArt.Visibility=home.Visibility=listing?Visibility.Collapsed:Visibility.Visible;
                 listShade.Visibility=drawer.Visibility=listing?Visibility.Visible:Visibility.Collapsed;
-                if(!listing){drawer.Children.Clear();pieces.Opacity=assign!=null||editing?.2:1;pieces.IsHitTestVisible=assign==null&&!editing;Pinned();return;}
+                if(!listing){
+                    drawer.Children.Clear();
+                    if(editing||assign!=null)pieces.BeginAnimation(OpacityProperty,null);
+                    pieces.Opacity=assign!=null||editing?.2:1;
+                    pieces.IsEnabled=pieces.IsHitTestVisible=assign==null&&!editing;
+                    Pinned();return;
+                }
                 var words=search.Text.Trim().Split(new[]{' ','　','\t'},StringSplitOptions.RemoveEmptyEntries);
                 var found=options.Where(e=>words.All(w=>e.Terms.IndexOf(w,StringComparison.CurrentCultureIgnoreCase)>=0));
                 if(words.Length==0&&slot<0)found=found.OrderByDescending(e=>e.App!=null);
@@ -219,9 +229,10 @@ namespace Relay {
                 }
             }
             void Keys(object sender,KeyEventArgs e){
+                if(collapsing){e.Handled=true;return;}
                 if(flyout!=null){FlyoutKeys(e);return;}
                 if(e.Key==Key.Escape){
-                    if(drawer.IsVisible||editing||assign!=null||search.Text.Length>0)Back();else Dismiss();
+                    if(drawer.IsVisible||editing||assign!=null||search.Text.Length>0)Back();else CollapseMenu();
                 }else if(e.Key==Key.F&&Keyboard.Modifiers==ModifierKeys.Control){FocusSearch();search.SelectAll();}
                 else if(!drawer.IsVisible||!search.IsKeyboardFocused)return;
                 else if(e.Key==Key.Down)Move(3);

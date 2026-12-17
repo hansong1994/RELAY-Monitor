@@ -36,18 +36,90 @@ namespace Relay {
                 var names=new HashSet<string>(StringComparer.CurrentCultureIgnoreCase);
                 var entries=source.Where(k=>!string.IsNullOrEmpty(k)&&byId.ContainsKey(k)).Select(k=>byId[k])
                     .Where(e=>names.Add(e.Name)).Take(prefs.TerminalPieces).ToList();
-                var sites=Sites(entries.Count);
+                var sites=orbit?OrbitSites(entries.Count):Sites(entries.Count);
                 for(int k=0;k<entries.Count;k++){
                     var e=entries[k];
-                    var b=Piece(e,k,auto&&ids.Contains(e.Id));
-                    At(pieces,b,sites[k].X-50,sites[k].Y-66,100,96);
+                    bool frequent=auto&&ids.Contains(e.Id);
+                    if(orbit)At(pieces,OrbitPin(e,k,frequent),sites[k].X-46,sites[k].Y-59,92,83);
+                    else At(pieces,Piece(e,k,frequent),sites[k].X-50,sites[k].Y-66,100,96);
                 }
                 int known=entries.Count(e=>ids.Contains(e.Id));
                 string label=auto&&known>0?"常用应用":"快捷应用";
                 var legend=Row(Box(Yellow,null,10,3),Pad(T(label,12,White,true),7),Pad(T(entries.Count.ToString("00"),14,Yellow,true,Din),9),Pad(I("\uE713",12,White),12));
                 var options=Keycap("地图棋子设置",legend,()=>PanelPage(16),137,26,B("#C4101417"));
                 options.ToolTip=auto?(known==entries.Count?"按本机应用启动次数排列":"已匹配 "+known+" 个常用应用，剩余位置使用快捷入口"):"跟随右侧快捷访问顺序";
-                At(pieces,options,451,469,137,26);
+                if(orbit){
+                    var strip=GridOf("27 68 8 31 22");
+                    Add(strip,Center(I("\uE7C1",15,White)));
+                    Add(strip,T(label,13,White,true),1);
+                    Add(strip,Stripes(9,9,Mist),2);
+                    Add(strip,Center(T(entries.Count.ToString("00"),20,White,true,Din)),3);
+                    Add(strip,Center(I("\uE946",13,Paper)),4);
+                    var plate=new Border{Background=B("#EF0D1113"),CornerRadius=new CornerRadius(15),
+                        BorderBrush=B("#6574817B"),BorderThickness=new Thickness(1),Child=strip,Width=163,Height=27};
+                    options.Template=TransparentButton();options.Content=plate;
+                    options.MouseEnter+=delegate{plate.BorderBrush=Yellow;};
+                    options.MouseLeave+=delegate{plate.BorderBrush=Mist;};
+                    At(pieces,options,239,418,163,27);
+                }else At(pieces,options,451,469,137,26);
+            }
+            // Keep the hit targets on the 2D overlay so focus, tooltips and
+            // launch clicks remain stable while the terrain tilts beneath it.
+            internal static Point[] OrbitSites(int count){
+                var rows=new[]{
+                    new[]{2,1,2},new[]{2,2,2},new[]{2,3,2},
+                    new[]{3,2,3},new[]{3,3,3},new[]{3,4,3}
+                }[Math.Max(5,Math.Min(count,10))-5];
+                var sites=new List<Point>();
+                for(int row=0;row<3;row++){
+                    int n=rows[row];
+                    double pitch=n==4?110:n==3?120:177;
+                    for(int i=0;i<n;i++){
+                        double u=i-(n-1)*.5;
+                        double y=278+(row-1)*103;
+                        if(n==3)y+=(row==2?-1:1)*(Math.Abs(u)*13-7);
+                        else y+=i%2==0?4:-4;
+                        sites.Add(new Point(HubX+u*pitch,y));
+                    }
+                }
+                return sites.OrderBy(s=>(s-new Point(HubX,278)).LengthSquared).ToArray();
+            }
+            Button OrbitPin(Entry entry,int rank,bool frequent){
+                var body=new Grid{Width=92,Height=83,Background=Ghost};
+                At(body,new Ellipse{Fill=B("#B3070C0C"),Stroke=Paper,StrokeThickness=.85},32,54,28,10);
+                At(body,new Ellipse{Fill=Yellow},39,56,14,5);
+                At(body,Box(Ink),43,33,6,26);
+                At(body,Box(Yellow),45,35,2,24);
+                var badge=new Grid{Width=58,Height=50};
+                var baseColor=rank==0?Yellow:Paper;
+                const string shape="M0 5L5 0H40V35L35 40H24L20 46 16 40H0Z";
+                At(badge,new Path{Data=Geometry.Parse(shape),Fill=Ink,Stretch=Stretch.Fill},7,2,44,48);
+                var accent=At(badge,new Path{Data=Geometry.Parse(shape),Fill=baseColor,Stretch=Stretch.Fill},9,4,40,44);
+                var icon=EntryIcon(entry,26,Ink);
+                At(badge,icon,16,10,26,26);
+                At(badge,Box(Ink,Center(T((rank+1).ToString("00"),10,Yellow,true,Mono))),42,0,16,13);
+                badge.Effect=new DropShadowEffect{Color=Colors.Black,BlurRadius=5,ShadowDepth=3,Opacity=.73};
+                At(body,badge,17,0,58,50);
+                var label=Center(T(entry.Name,12,White,true));
+                var name=Add(body,new Border{Background=B("#F00A0F11"),Child=label,CornerRadius=new CornerRadius(2),
+                    Padding=new Thickness(6,0,6,0),MaxWidth=92,Height=19,Margin=new Thickness(0,64,0,0),
+                    VerticalAlignment=VerticalAlignment.Top,HorizontalAlignment=HorizontalAlignment.Center});
+                var key=Keycap("地图应用 "+entry.Name,body,()=>Run(entry.Id),92,83);
+                key.Template=TransparentButton();
+                key.ToolTip=entry.Name+"  ·  "+(frequent?"常用应用":"快捷入口");
+                var lift=new TranslateTransform();
+                badge.RenderTransform=lift;
+                Action highlight=delegate{
+                    bool on=key.IsKeyboardFocused||key.IsMouseOver;
+                    name.Background=on?Yellow:B("#F00A0F11");
+                    label.Foreground=on?Ink:White;
+                    accent.Fill=on?Yellow:baseColor;
+                    if(Motion)lift.BeginAnimation(TranslateTransform.YProperty,
+                        new System.Windows.Media.Animation.DoubleAnimation(on?-5:0,TimeSpan.FromMilliseconds(100)));
+                };
+                key.MouseEnter+=delegate{highlight();};key.MouseLeave+=delegate{highlight();};
+                key.IsKeyboardFocusedChanged+=delegate{highlight();};
+                return key;
             }
             Button Piece(Entry entry,int rank,bool frequent){
                 var body=new Grid{Width=100,Height=96,Background=Ghost};

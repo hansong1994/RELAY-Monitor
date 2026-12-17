@@ -49,19 +49,29 @@ namespace Relay {
             readonly Grid stats=GridOf("* * *"), identity=GridOf("32 11 121 38");
             readonly BlurEffect artFrost=new BlurEffect{RenderingBias=RenderingBias.Performance};
             Border menuBackdrop;
+            Border searchFrame;
             void Build(){
-                var backdrop=menuBackdrop=Box(host.artwork.Cover(false,true));backdrop.Opacity=.28;
+                cpu=T("",17,White,true,Din);gpuText=T("",17,White,true,Din);ram=T("",17,White,true,Din);
+                clock=T("",23,White,true,Din);date=T("",11,Grey,false,Mono);up=T("",12,Paper);
+                portrait=Box(Ghost,null,50,50);
+                var backdrop=menuBackdrop=Box(host.artwork.Cover(false,true));backdrop.Opacity=orbit?.46:.28;
                 backdrop.Margin=new Thickness(-64);
                 Add(canvas,scenery);
                 Add(scenery,Box(B("#B0181D22")));Add(scenery,backdrop);
-                Add(scenery,Box(Ramp("#66393E42","#D3070D0E",82)));
-                Add(scenery,new Contours{Opacity=.33,IsHitTestVisible=false});
+                if(orbit)OrbitBackdrop();
+                else{
+                    Add(scenery,Box(Ramp("#66393E42","#D3070D0E",82)));
+                    Add(scenery,new Contours{Opacity=.33,IsHitTestVisible=false});
+                }
                 Add(scenery,mapArt);
                 At(scenery,listShade,0,77,W,523);
                 Add(canvas,home);Add(canvas,drawer);
-                Map();LeftBank();Footer();
+                if(orbit){BuildOrbit();BuildPort();}
+                else{Map();LeftBank();Footer();}
                 Add(home,pins);pins.IsHitTestVisible=true;
-                Header();
+                if(orbit)OrbitHeader();else Header();
+                if(searchFrame==null)searchFrame=SearchFrame();
+                At(canvas,searchFrame,349,21,342,39);
                 Add(canvas,new Border{BorderThickness=new Thickness(1),BorderBrush=B("#56F3F7F6"),IsHitTestVisible=false});
             }
             void Header(){
@@ -79,6 +89,10 @@ namespace Relay {
                 Add(caption,title);Add(caption,subtitle);Add(identity,caption,2);
                 var gear=Keycap("开始菜单设置",I("\uE713",21,White),()=>PanelPage(16),38,36);
                 gear.ToolTip="开始菜单设置";Add(identity,gear,3);
+                ClassicMeters();
+                At(canvas,Keycap("关闭个人终端",I("\uE711",18,White),Dismiss,36,36,B("#28101518")),978,21,36,36);
+            }
+            Border SearchFrame(){
                 var field=GridOf("39 * 32");
                 Add(field,Center(I("\uE721",16,Yellow)));
                 var hint=Add(field,Pad(T("搜索应用与系统功能",14,B("#D3D8DC")),4),1);
@@ -92,6 +106,7 @@ namespace Relay {
                 search.TextChanged+=delegate{
                     hint.Visibility=search.Text.Length==0?Visibility.Visible:Visibility.Hidden;
                     clear.Visibility=search.Text.Length==0?Visibility.Hidden:Visibility.Visible;
+                    if(host.terminal!=this)return;
                     cursorIndex=0;
                     if(search.Text.Length!=0){assign=null;editing=false;}
                     Display();
@@ -100,7 +115,9 @@ namespace Relay {
                 field.MouseLeftButtonDown+=delegate{FocusSearch();};
                 search.GotKeyboardFocus+=delegate{frame.BorderBrush=B("#DFC539");};
                 search.LostKeyboardFocus+=delegate{frame.BorderBrush=B("#8D95999B");};
-                At(canvas,frame,349,21,342,39);
+                return frame;
+            }
+            void ClassicMeters(){
                 int col=0;
                 foreach(var value in new[]{cpu,gpuText,ram}){
                     var g=GridOf("*","16 21");
@@ -109,7 +126,6 @@ namespace Relay {
                     Add(stats,g,col++);
                 }
                 At(canvas,stats,751,20,208,38);
-                At(canvas,Keycap("关闭个人终端",I("\uE711",18,White),Dismiss,36,36,B("#28101518")),978,21,36,36);
             }
             static Point Polar(double angle,double r){
                 double a=angle*Math.PI/180;
@@ -157,6 +173,7 @@ namespace Relay {
                 graphic.Freeze();return new Image{Source=new DrawingImage(graphic),Stretch=Stretch.Fill,IsHitTestVisible=false};
             }
             internal void SetMap(){
+                if(orbit){SetOrbitMap();return;}
                 terrain.Background=host.atlas==null?(Brush)Contours.TaskbarTexture:new ImageBrush(host.atlas);
             }
             void Map(){

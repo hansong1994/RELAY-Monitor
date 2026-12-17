@@ -443,7 +443,81 @@ namespace Relay
             CheckPeripheralSettings(viewport);
             CheckCompactMini(viewport);
             CheckExtraTiles(viewport);
+            CheckTerminal();
             Console.WriteLine("PASS   build {0}: 12 WPF pages, both MINI layouts, battery routing, 16 tile layouts, notes and settings round trip", PlatformSupport.Build);
+        }
+
+        void CheckTerminal()
+        {
+            p.TerminalTransparency = 0;
+            p.TerminalPieces = 10;
+            current.Values["cpu"] = 17; current.Values["gpu"] = 38; current.Values["ram"] = 49;
+            current.Values["uptime"] = 17640; current.Values["cpuPower"] = 65;
+            current.Values["down"] = 3820000; current.Values["up"] = 762000;
+            p.MenuPins = Prefs.DefaultPins();
+            var sheet = new Terminal(this, false);
+            try { sheet.ValidateScene(); }
+            finally { sheet.Close(); }
+            CompatibilityTests.Require(terminal == null, "release the terminal scene");
+        }
+
+        internal sealed partial class Terminal
+        {
+            void CaptureScene(string suffix)
+            {
+                var size = new Size(W, D);
+                canvas.Measure(size); canvas.Arrange(new Rect(size)); canvas.UpdateLayout();
+                SavePreview(canvas, size, "terminal-" + suffix, suffix == "orbit" ? 2 : 1);
+            }
+            internal void ValidateScene()
+            {
+                CompatibilityTests.Require(host.test && !IsVisible && !Motion && orbit &&
+                    chart != null && railRows.Count == 9 && !timer.IsEnabled, "isolated terminal scene");
+                CaptureScene("orbit");
+                for (int n = 5; n <= 10; n++)
+                {
+                    var sites = OrbitSites(n);
+                    host.p.TerminalPieces = n;
+                    DrawPieces();
+                    CompatibilityTests.Require(sites.Length == n && pieces.Children.Count == n + 1, "application count");
+                    for (int i = 0; i < n; i++)
+                    {
+                        var hit = new Rect(sites[i].X - 46, sites[i].Y - 59, 92, 83);
+                        CompatibilityTests.Require(hit.Top >= 106 && hit.Bottom < 418 && hit.Left > 300 && hit.Right < 756 &&
+                            !sites.Take(i).Any(x => hit.IntersectsWith(new Rect(x.X - 46, x.Y - 59, 92, 83))), "orbit pin clearance");
+                    }
+                }
+                ScrollRail(99); SelectCover(1, false);
+                CompatibilityTests.Require(railPosition == 4 && coverIndex == 1 && !railTimer.IsEnabled, "shortcut rail end");
+                CaptureScene("scroll");
+                EditPins();
+                CompatibilityTests.Require(LastRow == 0 && editing && !pieces.IsHitTestVisible && !pieces.IsEnabled, "ten editable pins");
+                CaptureScene("edit");
+                Browse(2);
+                search.Text = "calc";
+                CompatibilityTests.Require(results.Count > 0 && results[0].Id == "calc" && drawer.Visibility == Visibility.Visible, "search shortcuts");
+                CaptureScene("search");
+                ChangePin(results[0]);
+                CompatibilityTests.Require(pieces.IsEnabled && AutomationProperties.GetName(pieces.Children[2]) == "地图应用 计算器",
+                    "changing a shortcut immediately refreshes the map");
+                CompatibilityTests.Require(host.p.MenuPins[2] == "calc" && host.p.MenuPins[5] == "docs" &&
+                    !editing && slot == -1 && search.Text == "", "swap shortcut slots");
+                ShowPower(); CaptureScene("power"); HideFlyout(false);
+                ShowAccount(); CaptureScene("account"); HideFlyout(false);
+                foreach (bool next in new[] { false, true })
+                {
+                    StopScene(); host.ReleaseMenu(this);
+                    host.p.TerminalOrbit = next;
+                    Resume();
+                    CompatibilityTests.Require(orbit == next && host.p.MenuPins[2] == "calc" && !trackingCamera &&
+                        drawer.Visibility != Visibility.Visible && home.Visibility == Visibility.Visible, "switch scene without replacing window");
+                    CaptureScene(next ? "restored" : "classic");
+                }
+                host.p.TerminalMotion = false;
+                CompatibilityTests.Require(host.p.Save() && !Prefs.Load().TerminalMotion && Prefs.Load().TerminalOrbit,
+                    "persist terminal motion and style");
+                Console.WriteLine("PASS   3D terminal, 5-10 pins, carousel, edit/search, flyouts, classic and restored scenes");
+            }
         }
     }
 
