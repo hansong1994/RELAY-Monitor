@@ -1,4 +1,4 @@
-# 从源码构建 RELAY 2.23.0
+# 从源码构建 RELAY 2.24.1
 
 [项目首页](../README.md) · [安装器说明](../src/Installer/README.md) · [程序使用指南](guide.md)
 
@@ -7,13 +7,13 @@
 ## 构建主程序
 
 ```powershell
-git clone --branch v2.23.0 --depth 1 https://github.com/hansong1994/RELAY-Monitor.git
+git clone --branch v2.24.1 --depth 1 https://github.com/hansong1994/RELAY-Monitor.git
 Set-Location RELAY-Monitor
 New-Item -ItemType Directory -Force -Path .\build | Out-Null
 & .\src\Build.ps1 -OutFile (Join-Path $PWD 'build\Relay.exe')
 ```
 
-从仓库快照 ZIP 开始时，先解压并进入包含 `src` 的目录，直接执行后两行。若下载的是发布页的 [Relay-Source-2.23.0.zip](https://github.com/hansong1994/RELAY-Monitor/releases/download/v2.23.0/Relay-Source-2.23.0.zip) 或使用安装目录中的 `Relay-Source.zip`，解压后进入 `Relay-Source`，在该目录执行 `& .\Build.ps1` 即可。
+从仓库快照 ZIP 开始时，先解压并进入包含 `src` 的目录，直接执行后两行。若下载的是发布页的 [Relay-Source-2.24.1.zip](https://github.com/hansong1994/RELAY-Monitor/releases/download/v2.24.1/Relay-Source-2.24.1.zip) 或使用安装目录中的 `Relay-Source.zip`，解压后进入 `Relay-Source`，在该目录执行 `& .\Build.ps1` 即可。
 
 构建只生成文件，不安装驱动或测温服务。确保输出文件没有被运行中的 RELAY 占用。若改动程序集资源，请同步检查 [Build.ps1](../src/Build.ps1) 中的资源名、[头像清单](../src/Avatars/avatars.json)中的哈希和[测温组件的校验逻辑](../src/Service/BuildService.ps1)。
 
@@ -27,7 +27,11 @@ New-Item -ItemType Directory -Force -Path .\build | Out-Null
 & .\src\Tests\Check.ps1 -ContractDir '.\artifacts\win10-sdk\contracts\ref\netstandard2.0'
 ```
 
-测试覆盖系统版本边界、磨砂档位、多屏任务栏布局、外设报告解析、MINI 横向换行、便笺迁移和桌面卡片位置，并分别渲染 Windows 10 与 Windows 11 的设置界面。Windows 10 22H2 x64 仍处于兼容测试阶段。WinRT 引用检查和离屏渲染无法验证 Explorer、DWM、显卡驱动或真实硬件传感器。
+测试覆盖系统版本边界、磨砂档位、多屏任务栏布局、外设报告解析、MINI 横向换行、便笺迁移和桌面卡片位置。测试程序模拟 Windows 10（19045）和 Windows 11（22621）两条代码路径，分别离屏渲染设置页与个人终端。
+
+[环形终端测试](../src/Tests/CompatibilityTests.cs) 在 5 个视角和 3 个滚动位置下，用 WPF 相机的实际投影核对圆盘、卡片与底部按钮的弧线，并检查卡片点击区域。测试还覆盖 5–10 枚棋子的间距、编辑快捷入口、搜索、切换经典终端和保存动效设置。可对照测试目录里的 `*-terminal-orbit.png`、`*-terminal-tilted.png` 和 `*-terminal-classic.png` 查看效果。
+
+Windows 10 22H2 x64 仍处于兼容测试阶段。WinRT 引用检查和离屏渲染无法验证 Explorer、DWM、显卡驱动或真实硬件传感器。
 
 已在 Windows 11 双屏桌面验证三个窗口的跨屏摆放。插拔副屏和分辨率切换使用模拟测试。实机检查时，建议给主副屏设置不同的缩放比例，并检查以下两项。
 
@@ -42,17 +46,19 @@ New-Item -ItemType Directory -Force -Path .\build | Out-Null
 & .\scripts\Build-Release.ps1 -Test
 ```
 
-脚本从 `HEAD:src` 归档并解压源码，再构建主程序、卸载器和安装器。每次输出位于独立的 `artifacts\2.23.0-提交号-时间\` 目录，包含主程序、`Relay-Source.zip`、安装包和 SHA-256 文本。省略 `-Test` 可以只构建。
+脚本从 `HEAD:src` 归档并解压源码，再构建主程序、卸载器和安装器。每次输出位于独立的 `artifacts\2.24.1-提交号-时间\` 目录，包含主程序、`Relay-Source.zip`、安装包和 SHA-256 文本。省略 `-Test` 可以只构建。
 
 `-Test` 会在隔离目录中运行系统兼容性测试、校验安装载荷，验证自定义安装目录、原位更新、迁移、失败回滚、快捷方式、卸载保护和安装界面渲染。测试不启动安装入口，不在实际桌面创建快捷方式，也不测试真实机器的驱动兼容性。只对自己信任的安装包运行测试。
 
-原始发布附件和本地重编译文件的 SHA-256 可能不同。发布页的校验值只用于核对该页的下载件。
+下载 [2.24.1 安装包](https://github.com/hansong1994/RELAY-Monitor/releases/download/v2.24.1/Relay-Setup-2.24.1-x64.exe) 后，请与[同版本的 SHA-256 校验文件](https://github.com/hansong1994/RELAY-Monitor/releases/download/v2.24.1/Relay-Setup-2.24.1-x64.exe.sha256.txt)比对。本地重编译的安装包可能具有不同的 SHA-256，请使用构建脚本同时生成的校验文件。
 
 ## 仓库结构
 
 | 位置 | 内容 |
 | --- | --- |
-| [src](../src) | 2.23.0 正式版源码。入口为 [Program.cs](../src/Program.cs)，设置导航见 [SettingsHub.cs](../src/SettingsHub.cs) |
+| [src](../src) | 2.24.1 正式版源码。入口为 [Program.cs](../src/Program.cs)，设置导航见 [SettingsHub.cs](../src/SettingsHub.cs) |
+| [个人终端](../src/Terminal.cs) | [设置与预览](../src/TerminalSettings.cs)、[经典布局](../src/TerminalView.cs)、[环形布局与底部按钮](../src/TerminalOrbit.cs) |
+| [WPF 三维圆盘](../src/TerminalDisc.cs) | [共用投影](../src/TerminalProjection.cs)、[弧形卡片](../src/TerminalArcCard.cs)、[左侧入口](../src/TerminalPort.cs)、[右侧滚动区](../src/TerminalRail.cs)、[鼠标视差](../src/TerminalMotion.cs) |
 | [src/Installer](../src/Installer) | 安装、更新、[目录迁移](guide.md#更换安装盘)和卸载程序及隔离测试 |
 | [src/Service](../src/Service) | 可选硬件测温服务及其安装工具 |
 | [src/ThirdParty](../src/ThirdParty) | 第三方组件、地名数据、来源、许可及上游源码 |

@@ -2,11 +2,24 @@
 
 **一款采用《明日方舟：终末地》美术风格的 Windows 性能监视器。** 可以只在任务栏留两行读数，也可以在桌面放置性能小窗、天气卡片和便笺，让灵动岛轮播外设电量。Windows 自带的开始菜单和 Win 键照常使用。
 
-**[下载 RELAY 2.23.0 正式版 · Windows x64](https://github.com/hansong1994/RELAY-Monitor/releases/download/v2.23.0/Relay-Setup-2.23.0-x64.exe)**　[SHA-256 校验文件](https://github.com/hansong1994/RELAY-Monitor/releases/download/v2.23.0/Relay-Setup-2.23.0-x64.exe.sha256.txt)　[源码 ZIP](https://github.com/hansong1994/RELAY-Monitor/releases/download/v2.23.0/Relay-Source-2.23.0.zip)　[发布说明](https://github.com/hansong1994/RELAY-Monitor/releases/tag/v2.23.0)
+**[下载 RELAY 2.24.1 正式版 · Windows x64](https://github.com/hansong1994/RELAY-Monitor/releases/download/v2.24.1/Relay-Setup-2.24.1-x64.exe)**　[SHA-256 校验文件](https://github.com/hansong1994/RELAY-Monitor/releases/download/v2.24.1/Relay-Setup-2.24.1-x64.exe.sha256.txt)　[源码 ZIP](https://github.com/hansong1994/RELAY-Monitor/releases/download/v2.24.1/Relay-Source-2.24.1.zip)　[发布说明](https://github.com/hansong1994/RELAY-Monitor/releases/tag/v2.24.1)
 
 Windows 11 x64 和 Windows 10 22H2 x64 共用一个安装包。**Windows 10 仍处于[兼容测试阶段](docs/windows10.md)**，程序会自动切换到经典任务栏和兼容磨砂效果。Win10 实机显示与测温仍待验证。
 
 [使用指南](docs/guide.md) · [权限与联网](docs/privacy.md) · [从源码构建](docs/build.md)
+
+## 2.24.1 新增环形终端
+
+点击任务栏上的 **RELAY 图标**，就能从地形盘打开常用应用、看系统负载或进入工具设置。左右卡片和底部两个黄色按钮沿圆盘弧线排列，移动鼠标时保持贴合。
+
+[![环形终端示例，中央为十枚应用棋子，左右为系统功能和快捷入口，底部可打开进程管理与资源详情](docs/images/terminal-224.png)](docs/images/terminal-224.png)
+
+- **打开应用**　点击中央的应用棋子，或直接输入名称搜索。地形图可放 5–10 枚棋子。
+- **更换快捷入口**　右键右侧任意一格即可更换应用。继续向下滚动，还能打开桌面工具、任务栏、灵动岛等八个设置入口。
+- **查看性能**　点顶部 CPU、GPU 或内存读数查看详情。点下方黄色按钮打开进程管理或资源详情。
+- **切换布局**　在主面板按 **Ctrl + 8**，进入「开始菜单 → 终端样式」选择「环形终端」或「经典终端」。两种布局共用十个快捷入口。关闭「菜单动效」可保留环形布局并关闭视差和开合动画。
+
+升级时先退出旧版，运行新安装包并选择「更新安装」。原有设置、快捷入口、桌面布局和便笺都会保留。[查看开始菜单设置](docs/images/terminal-settings-224.png) · [个人终端使用说明](docs/guide.md#开始菜单个人终端)
 
 ## 2.23.0 按屏幕配置记住桌面布局
 
@@ -55,12 +68,12 @@ Windows 11 x64 和 Windows 10 22H2 x64 共用一个安装包。**Windows 10 仍�
 4. 需要温度读数时，在「设置 → 测温与显卡」开启后台测温。首次配置需要管理员授权，可能提示安装 PawnIO 驱动。没有传感器读数时显示 `NA`。
 
 <details>
-<summary>校验 2.23.0 安装包</summary>
+<summary>校验 2.24.1 安装包</summary>
 
 在下载目录打开 PowerShell，运行以下命令。返回 `True` 表示文件与本次发布的校验值一致。
 
 ```powershell
-$package = '.\Relay-Setup-2.23.0-x64.exe'
+$package = '.\Relay-Setup-2.24.1-x64.exe'
 $expected = (Get-Content -LiteralPath "$package.sha256.txt" -TotalCount 1) -split '\s+'
 (Get-FileHash -LiteralPath $package -Algorithm SHA256).Hash -eq $expected[0]
 ```
@@ -72,6 +85,7 @@ $expected = (Get-Content -LiteralPath "$package.sha256.txt" -TotalCount 1) -spli
 
 | 版本 | 适用系统 | 安装包 | 发布说明 |
 | --- | --- | --- | --- |
+| 2.23.0 · 正式版 | Windows 11 x64、Windows 10 22H2 x64（兼容测试） | [下载 2.23.0](https://github.com/hansong1994/RELAY-Monitor/releases/download/v2.23.0/Relay-Setup-2.23.0-x64.exe) | [正式发布页](https://github.com/hansong1994/RELAY-Monitor/releases/tag/v2.23.0) |
 | 2.22.0 · 正式版 | Windows 11 x64、Windows 10 22H2 x64（兼容测试） | [下载 2.22.0](https://github.com/hansong1994/RELAY-Monitor/releases/download/v2.22.0/Relay-Setup-2.22.0-x64.exe) | [正式发布页](https://github.com/hansong1994/RELAY-Monitor/releases/tag/v2.22.0) |
 | 2.21.0 · 正式版 | Windows 11 x64、Windows 10 22H2 x64（兼容测试） | [下载 2.21.0](https://github.com/hansong1994/RELAY-Monitor/releases/download/v2.21.0/Relay-Setup-2.21.0-x64.exe) | [正式发布页](https://github.com/hansong1994/RELAY-Monitor/releases/tag/v2.21.0) |
 | 2.20.0 · 正式版 | Windows 11 x64、Windows 10 22H2 x64（兼容测试） | [下载 2.20.0](https://github.com/hansong1994/RELAY-Monitor/releases/download/v2.20.0/Relay-Setup-2.20.0-x64.exe) | [正式发布页](https://github.com/hansong1994/RELAY-Monitor/releases/tag/v2.20.0) |
@@ -79,6 +93,16 @@ $expected = (Get-Content -LiteralPath "$package.sha256.txt" -TotalCount 1) -spli
 | 2.15.2 · 正式版 | Windows 11 x64 | [下载 2.15.2](https://github.com/hansong1994/RELAY-Monitor/releases/download/v2.15.2/Relay-Setup-2.15.2-x64.exe) | [正式发布页](https://github.com/hansong1994/RELAY-Monitor/releases/tag/v2.15.2) |
 
 2.22.0 及更早版本无法分别保存不同屏幕配置的桌面布局。2.20.0 及更早的安装包只支持默认目录。2.16.0 和 2.15.2 只能识别单条便笺。降级前请先[备份配置与图片](docs/guide.md#升级备份与卸载)。
+
+**2.23.0 · 正式版**　[下载校验文件](https://github.com/hansong1994/RELAY-Monitor/releases/download/v2.23.0/Relay-Setup-2.23.0-x64.exe.sha256.txt)
+
+```powershell
+Get-FileHash -Algorithm SHA256 .\Relay-Setup-2.23.0-x64.exe
+```
+
+```text
+EC9714F88993E3325B0A031EF92E95355357AFF9E27A3176CCA6D22BAF1B2B74
+```
 
 **2.22.0 · 正式版**　[下载校验文件](https://github.com/hansong1994/RELAY-Monitor/releases/download/v2.22.0/Relay-Setup-2.22.0-x64.exe.sha256.txt)
 
@@ -143,7 +167,7 @@ F29F7255A79F10AAA1E1BF9D87F871ECC7B0F363565559A1A24CEF28E35A39E7
 | 桌面小窗 MINI | 看曲线或横向读数，分别摆放 MINI、天气卡片和便笺 | 桌面工具 → 窗口布局、附加工具、位置与层级 |
 | 任务栏 | 双行排列占用率与温度，每秒显示活动时间占比最高的盘符 | 任务栏 → 选择指标、排列方式、显示顺序 |
 | 灵动岛 | 在屏幕顶部轮播性能、笔记本电量和天气，支持网易云歌词与本地 LRC | 灵动岛 → 轮播内容、每项停留时间、网易云歌词 |
-| 个人终端 | 在地图上放置 5 至 10 个常用应用，支持搜索、快捷入口、账户与电源操作 | 开始菜单 → 按钮位置、菜单外观、地形图棋子 |
+| 个人终端 | 在地图上放置 5 至 10 个常用应用，支持搜索、快捷入口、账户与电源操作 | 开始菜单 → 终端样式、菜单动效、地形图棋子 |
 
 在主面板按 **Ctrl + 逗号** 打开设置中心，再按 **Ctrl + F** 搜索设置。比如只想在任务栏看温度，就在「任务栏 → 选择指标」中开启 CPU 温度，再把 CPU 占用率和温度排在一起。桌面小窗的显示项目不会改变。
 
@@ -151,7 +175,7 @@ F29F7255A79F10AAA1E1BF9D87F871ECC7B0F363565559A1A24CEF28E35A39E7
 | --- | --- |
 | [![2.20.0 桌面工具设置](docs/images/desktop-220.png)](docs/images/desktop-220.png) | [![任务栏的玻璃与数据条布局](docs/images/taskbar.png)](docs/images/taskbar.png) |
 | **灵动岛** | **独立开始菜单** |
-| [![灵动岛的轮播间隔和内容](docs/images/island.png)](docs/images/island.png) | [![个人终端的地形图与快捷访问](docs/images/menus.png)](docs/images/menus.png) |
+| [![灵动岛的轮播间隔和内容](docs/images/island.png)](docs/images/island.png) | [![切换终端样式、菜单动效与地形图棋子数量](docs/images/terminal-settings-224.png)](docs/images/terminal-settings-224.png) |
 
 ## 插画、头像与液态玻璃
 
@@ -170,7 +194,7 @@ F29F7255A79F10AAA1E1BF9D87F871ECC7B0F363565559A1A24CEF28E35A39E7
 
 [下载 1080p 无声演示](https://github.com/hansong1994/RELAY-Monitor/releases/download/v2.15.2/RELAY-2.15.2-Silent-1080p.mp4)　·　[独立中文字幕](https://github.com/hansong1994/RELAY-Monitor/releases/download/v2.15.2/RELAY-2.15.2-Silent.zh-CN.srt)
 
-视频使用 2.15.2 录制，时长 2 分 53 秒，画面已含字幕。小工具从 **00:09** 开始，插画与头像从 **01:16** 开始，独立开始菜单从 **02:16** 开始。新版桌面布局和外设电量请参阅[使用指南](docs/guide.md)。
+视频使用 2.15.2 录制，时长 2 分 53 秒，画面已含字幕。小工具从 **00:09** 开始，插画与头像从 **01:16** 开始，独立开始菜单从 **02:16** 开始。新版环形终端、桌面布局和外设电量请参阅[使用指南](docs/guide.md)。
 
 ## 文档与反馈
 
@@ -186,6 +210,7 @@ F29F7255A79F10AAA1E1BF9D87F871ECC7B0F363565559A1A24CEF28E35A39E7
 RELAY 是非官方个人桌面工具，与《明日方舟：终末地》官方无隶属关系。RELAY 程序代码采用 [GNU GPL 第 3 版](LICENSE.md)。游戏插画、角色头像、标志和商标归各自权利人所有，不随程序代码许可再授权。
 
 - [终末地官网](https://endfield.hypergryph.com/) · [历史插画出处](src/Gallery/SOURCES.md) · [干员头像来源及校验值](src/Avatars/avatars.json)
+- 环形终端的布局和滚动交互参考了 [ccdr4gon/endfield_menu](https://github.com/ccdr4gon/endfield_menu)，由 RELAY 使用 WPF 实现。
 - [TranslucentTB](src/ThirdParty/NOTICE.zh-CN.md) 提供任务栏相关组件。玻璃效果参考 [Atrium Desktop](https://github.com/wynter-yaxley/atrium-desktop)，保留 [MIT 许可](src/ThirdParty/Atrium/LICENSE.txt)。
 - [LibreHardwareMonitor](src/ThirdParty/LibreHardwareMonitor/NOTICE.zh-CN.md) 提供硬件传感器支持，驱动安装由 [PawnIO](https://pawnio.eu/) 完成。
 - 天气数据来自 [Open-Meteo](https://open-meteo.com/)，地名索引基于 [GeoNames](src/ThirdParty/GeoNames/README.md) 加工。详见 [数据来源与使用范围](docs/privacy.md)。
